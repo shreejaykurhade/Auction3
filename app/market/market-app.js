@@ -66,13 +66,23 @@ export default function MarketApp() {
   const [prefill, setPrefill] = useState(null);
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   const configured = Boolean(address && isAddress(address));
 
   const refresh = useCallback(async () => {
     if (!configured) { setLots([]); return; }
     const count = await reader.readContract({ address, abi: auctionAbi, functionName: 'count' });
     const ids = Array.from({ length: Number(count > 12n ? 12n : count) }, (_, i) => count - BigInt(i));
-    setLots(await Promise.all(ids.map(async (id) => ({ id, ...await reader.readContract({ address, abi: auctionAbi, functionName: 'getLot', args: [id] }) }))));
+    const read = (id) => reader.readContract({ address, abi: auctionAbi, functionName: 'getLot', args: [id] });
+    try {
+      setLots(await Promise.all(ids.map(async (id) => ({ id, ...await read(id) }))));
+      setOutdated(false);
+    } catch (error) {
+      // An older Auction3 (NFT-only lots) answers count() but its getLot layout doesn't decode.
+      if (error?.name !== 'ContractFunctionExecutionError' || error.walk?.((e) => ['HttpRequestError', 'TimeoutError', 'RpcRequestError'].includes(e.name))) throw error;
+      setOutdated(true);
+      setLots([]);
+    }
   }, [configured]);
   useEffect(() => {
     const update = () => refresh().catch(() => notifications.show({ id: 'read-error', color: 'red', title: 'Couldn’t reach Sepolia', message: 'Retrying in a few seconds.' }));
@@ -165,6 +175,7 @@ export default function MarketApp() {
       <Container size="xl" pt={{ base: 32, md: 56 }} pb={80}>
         <Title order={1} fz={{ base: 44, md: 72 }} style={{ letterSpacing: '-0.03em' }}>{titles[view]}</Title>
         <Text c="dark.2" mt="sm">{role ? `Signed in as ${ROLES[role].label.toLowerCase()}, ${short(account)}.` : 'Sign in as a buyer, seller or agent operator to take part.'}</Text>
+        {configured && outdated && <Alert color="gold" variant="outline" mt="lg">This site still points at an older auction contract that only takes NFTs. <Anchor href="/deploy">Deploy the new Auction3</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS to list tokens, vault shares, editions, contracts and physical items.</Alert>}
         {!configured && <Alert color="gold" variant="outline" mt="lg">The auction contract isn’t configured. <Anchor href="/deploy">Deploy it</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS.</Alert>}
 
         <Tabs value={view} onChange={setView} keepMounted={false} mt={40} color="gold" styles={{ list: { '--tab-border-color': 'var(--line)' }, tab: { fontSize: 15, paddingInline: 0, marginRight: 32 } }}>
@@ -239,7 +250,7 @@ export default function MarketApp() {
             </Grid>
           </Tabs.Panel>
 
-          <Tabs.Panel value="seller"><SellerStudio initialItem={prefill} account={account} configured={configured} busy={busy} onConnect={openSignIn} onList={list} ownLots={ownLots} onPick={pick} reader={reader} run={action} /></Tabs.Panel>
+          <Tabs.Panel value="seller"><SellerStudio initialItem={prefill} account={account} configured={configured && !outdated} busy={busy} onConnect={openSignIn} onList={list} ownLots={ownLots} onPick={pick} reader={reader} run={action} /></Tabs.Panel>
           <Tabs.Panel value="formats"><Formats /></Tabs.Panel>
           <Tabs.Panel value="agents"><Stack gap={96}><AgentDesk lots={lots ?? []} now={chainTime} /><GovernancePanel wallet={account} /></Stack></Tabs.Panel>
         </Tabs>
