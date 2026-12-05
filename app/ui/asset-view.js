@@ -63,16 +63,25 @@ export function assetKindLabel(asset, meta, physical) {
   return standardLabel(asset.standard);
 }
 
+function placard(asset, meta, title, physical) {
+  const standard = Number(asset.standard);
+  if (physical) return { label: 'Physical item', big: meta.itemName ?? title, small: 'Item' };
+  if (standard === STANDARD.ERC20) return { label: meta.vault ? 'Vault shares' : 'Tokens', big: describeAsset(asset, meta), small: meta.symbol ?? 'ERC-20' };
+  if (standard === STANDARD.ERC1155) return { label: 'Editions', big: `${asset.amount} × ${meta.itemName ?? `#${asset.id}`}`, small: `×${asset.amount}` };
+  if (standard === STANDARD.Ownership) return { label: 'Smart contract', big: title, small: 'Owner' };
+  return { label: meta.name ?? 'NFT', big: meta.itemName ?? title, small: `#${asset.id}` };
+}
+
 /** The lot's own picture when it has one; otherwise a plain placard naming what is for sale. */
-export function AssetArt({ asset, meta, title, size }) {
+export function AssetArt({ asset, meta, title, size, physical = false }) {
   const fallback = pieceArtwork(title);
   const image = meta.image || fallback?.url;
   if (image) return <Image src={image} alt={title} className="lot-image" w={size} h={size} />;
-  const big = describeAsset(asset, meta);
+  const card = placard(asset, meta, title, physical);
   return <Box className="lot-image" w={size} h={size} bg="var(--paper-deep)" style={{ border: '1px solid var(--line)' }}>
-    <Stack h="100%" justify="center" align="center" gap={4} p="sm" ta="center">
-      {!size && <Text fz="xs" c="dark.2">{standardLabel(asset.standard)}</Text>}
-      <Text className="serif" fz={size ? 11 : 30} lh={1.1} lineClamp={size ? 2 : 3}>{size ? (meta.symbol ?? standardLabel(asset.standard)) : big}</Text>
+    <Stack h="100%" justify="center" align="center" gap={size ? 0 : 10} p={size ? 4 : 'xl'} ta="center">
+      {!size && <Text fz="xs" c="dark.2">{card.label}</Text>}
+      <Text className="serif" fz={size ? 12 : 'clamp(14px, 2.2vw, 32px)'} lh={1.15} lineClamp={size ? 2 : 4} c={size ? 'dark.1' : 'dark.0'} maw={420}>{size ? card.small : card.big}</Text>
     </Stack>
   </Box>;
 }

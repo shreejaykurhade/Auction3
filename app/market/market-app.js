@@ -46,7 +46,7 @@ async function wallet(expected) {
 
 function LotThumb({ lot }) {
   const meta = useAssetMeta(reader, lot.asset);
-  return <Box w={52} h={52} style={{ flexShrink: 0 }}><AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} size={52} /></Box>;
+  return <Box w={52} h={52} style={{ flexShrink: 0 }}><AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} size={52} physical={isPhysicalLot(lot.title)} /></Box>;
 }
 
 function Bidder({ value }) {
@@ -193,7 +193,7 @@ export default function MarketApp() {
               <Grid.Col span={{ base: 12, md: 8, lg: 9 }}>
                 {lots === null ? <Skeleton h={460} /> : !lot ? null : <Grid gutter={{ base: 32, md: 56 }}>
                   <Grid.Col span={{ base: 12, lg: 6 }}>
-                    <AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} />
+                    <AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} physical={physicalLot} />
                     {meta.description && <Text fz="sm" c="dark.1" mt="md" maw={520}>{meta.description}</Text>}
                     {meta.attributes?.filter((a) => a.value).map((a) => <Text key={a.trait_type} fz="sm" c="dark.2" mt={4}>{a.trait_type}: {a.value}</Text>)}
                   </Grid.Col>

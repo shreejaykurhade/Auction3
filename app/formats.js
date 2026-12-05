@@ -99,7 +99,7 @@ function LiveMarket({ market, account, now, busy, run }) {
   const title = prediction ? question : displayLotTitle(market.title);
   const outline = { variant: 'outline', color: 'gray', c: 'dark.0' };
   return <Grid gutter={{ base: 20, md: 40 }} py="xl" className="rule">
-    {!prediction && <Grid.Col span={{ base: 3, md: 2 }}><AssetArt asset={market.asset} meta={meta} title={title} /></Grid.Col>}
+    {!prediction && <Grid.Col span={{ base: 3, md: 2 }}><AssetArt asset={market.asset} meta={meta} title={title} physical={physical} size={undefined} /></Grid.Col>}
     <Grid.Col span={prediction ? 12 : { base: 9, md: 10 }}><Stack gap="md">
       <Group justify="space-between" align="flex-start" wrap="nowrap"><div>
         <Text className="label">No. {String(market.id).padStart(3, '0')}{prediction ? '' : ` · ${assetKindLabel(market.asset, meta, physical)} · ${describeAsset(market.asset, meta)}`}</Text>
@@ -276,7 +276,7 @@ export default function Formats() {
         <Text c="dark.2" fz="sm" mt="lg">{format.fit}</Text>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 7 }}>
-        <Text className="serif" fz={30} lh={1.15} mb="xl">{active === 'prediction' ? 'Ask a question' : active === 'batch' ? 'Open a batch market' : `Sell something by ${format.name.toLowerCase()}`}</Text>
+        <Text className="serif" fz={30} lh={1.15} mb="xl">{active === 'prediction' ? 'Ask a question' : active === 'batch' ? 'Open a batch market' : `Sell by ${format.name.toLowerCase()} auction`}</Text>
         {configured ? <OpenForm key={active} id={active} account={account} busy={busy} run={run} />
           : <Stack gap="md"><Text c="dark.1">The formats contract isn’t deployed for this site yet. Deploy MarketFormats, then set NEXT_PUBLIC_FORMATS_ADDRESS.</Text><Anchor href="/deploy" className="link-quiet" w="fit-content">Deploy MarketFormats</Anchor></Stack>}
       </Grid.Col>
