@@ -16,7 +16,7 @@ import {
 } from '@bloxchain/sdk';
 import { GuardConfigActionType } from '@bloxchain/sdk';
 import { RoleConfigActionType } from '@bloxchain/sdk';
-import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, http, keccak256, parseAbi, parseEther, toBytes, toFunctionSelector } from 'viem';
+import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, http, keccak256, parseEther, toBytes, toFunctionSelector } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { auctionAbi } from '../lib/auction.js';
@@ -25,7 +25,7 @@ import { compileContracts } from '../lib/compile.mjs';
 const env = process.env;
 for (const name of ['DEPLOYER_PRIVATE_KEY', 'BLOX_OWNER_PRIVATE_KEY', 'BLOX_RECOVERY_PRIVATE_KEY', 'AGENT_PRIVATE_KEY', 'SEPOLIA_RPC_URL', 'NEXT_PUBLIC_AUCTION_ADDRESS']) if (!env[name]) throw new Error(`Set ${name}`);
 const auction = env.NEXT_PUBLIC_AUCTION_ADDRESS.trim();
-const transport = http(env.SEPOLIA_RPC_URL);
+const transport = http(env.SEPOLIA_RPC_URL, { timeout: Number(env.RPC_TIMEOUT_MS ?? 60_000) });
 const reader = createPublicClient({ chain: sepolia, transport });
 const deployer = privateKeyToAccount(env.DEPLOYER_PRIVATE_KEY);
 const owner = privateKeyToAccount(env.BLOX_OWNER_PRIVATE_KEY);
@@ -66,20 +66,14 @@ for (const target of [owner.address, privateKeyToAccount(env.FORMAT_AGENT_PRIVAT
 
 // 2. Mint the BasicAccount through the official factory (owner must send it).
 step('BasicAccount');
-// Osaka (EIP-7825) caps one transaction at 2^24 gas; the SDK's Sepolia entry still declares 100M.
-const TX_GAS_CAP = 16_777_216n;
-const declaredGas = basicFactorySendGasLimit(network);
-const mintGas = declaredGas > TX_GAS_CAP ? TX_GAS_CAP : declaredGas;
+// Sepolia runs Glamsterdam: the 2^24 per-tx cap is gone and a mint takes ~77M gas. Use the SDK's per-network limit.
+const mintGas = basicFactorySendGasLimit(network);
 const factoryAddress = getOfficialBasicMint(network).factory;
 const factory = new BasicFactory(reader, wallet(owner), factoryAddress, sepolia, mintGas);
 const index = BigInt(env.BLOX_INDEX ?? '0');
 const account = await factory.predictClone({ deployer: owner.address, initialOwner: owner.address, index });
 if ((await reader.getCode({ address: account }))?.length > 2) console.log(`  exists at ${account}`);
 else {
-  // Dry-run first so a revert costs nothing.
-  const mintArgs = [owner.address, deployer.address, recovery.address, 86_400n, index, `0x${'0'.repeat(64)}`];
-  await reader.simulateContract({ address: factoryAddress, abi: parseAbi(['function cloneBloxDeterministic(address,address,address,uint256,uint256,bytes32) returns (address)']), functionName: 'cloneBloxDeterministic', args: mintArgs, account: owner.address, gas: mintGas })
-    .catch((error) => { throw new Error(`The official Bloxchain factory rejects this mint on chain ${sepolia.id} (${error.shortMessage ?? error.message}). Under Osaka gas rules its initialize no longer fits in ${mintGas} gas. Nothing was sent.`); });
   const tx = await factory.cloneBloxDeterministic({ initialOwner: owner.address, broadcaster: deployer.address, recovery: recovery.address, timeLockPeriodSec: 86_400n, index }, { from: owner.address });
   await reader.waitForTransactionReceipt({ hash: tx.hash });
   console.log(`  minted ${account} ✓ ${tx.hash}`);
@@ -152,6 +146,7 @@ for (const [selector, signer] of [[bidSelector, agentRole], [mandateSelector, En
   console.log(formatFlowReadiness(readiness));
   if (!readiness.open) throw new Error('Flow not open');
 }
+
 
 // 6. Optional: a fresh Cabinet collection and an open lot for the agent to bid on.
 if (process.argv.includes('--list-lot')) {
