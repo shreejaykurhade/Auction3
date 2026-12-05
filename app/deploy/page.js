@@ -1,0 +1,48 @@
+'use client';
+
+import { useState } from 'react';
+import { createPublicClient, createWalletClient, custom, http } from 'viem';
+import { sepolia } from 'viem/chains';
+import { governanceUrl, readGovernance } from '../../lib/governance';
+
+export default function DeployAuction() {
+  const [address, setAddress] = useState('');
+  const [hash, setHash] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+
+  async function deploy() {
+    setBusy(true);
+    setStatus('Preparing the Auction3 deployment…');
+    try {
+      if (!window.ethereum) throw new Error('Open this page in the Chrome profile with MetaMask.');
+      const wallet = createWalletClient({ chain: sepolia, transport: custom(window.ethereum) });
+      const [account] = await wallet.requestAddresses();
+      const { owner } = await readGovernance();
+      if (account?.toLowerCase() !== owner.toLowerCase()) throw new Error(`Select the Bloxchain owner wallet in MetaMask: ${owner}`);
+      if (await wallet.getChainId() !== sepolia.id) await wallet.switchChain({ id: sepolia.id });
+      const response = await fetch('/api/deployment-bytecode');
+      if (!response.ok) throw new Error('The contract deployment artifact is unavailable.');
+      const { bytecode } = await response.json();
+      setStatus('Review the 0 ETH deployment and network gas in MetaMask.');
+      const transaction = await wallet.deployContract({ account, abi: [], bytecode, value: 0n });
+      setHash(transaction);
+      setStatus('Waiting for the Sepolia deployment receipt…');
+      const reader = createPublicClient({ chain: sepolia, transport: http('https://ethereum-sepolia-rpc.publicnode.com') });
+      const receipt = await reader.waitForTransactionReceipt({ hash: transaction });
+      if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error('The deployment transaction reverted.');
+      setAddress(receipt.contractAddress);
+      setStatus('Auction3 is deployed on Sepolia.');
+    } catch (error) {
+      setStatus(error.shortMessage ?? error.message);
+    } finally { setBusy(false); }
+  }
+
+  return <main><header><a href="/" className="brand">Auction<span>3</span></a><span className="network">Sepolia</span></header>
+    <section className="panel governance"><h2>Deploy the Auction3 contract</h2><p>Use the Bloxchain owner wallet. The transaction sends 0 ETH in value. Network gas applies.</p>
+      <button className="primary" disabled={busy || Boolean(hash)} onClick={deploy}>Deploy with MetaMask</button>
+      {status && <p role="status">{status}</p>}
+      {hash && <p><a className="chain-address" href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" rel="noreferrer">View deployment transaction</a></p>}
+      {address && <><p>Auction3 contract address</p><code className="chain-address">{address}</code><div><a className="manage-governance" href={governanceUrl}>Open Bloxchain admin operations</a></div></>}
+    </section></main>;
+}
