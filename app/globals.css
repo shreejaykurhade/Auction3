@@ -20,3 +20,5 @@ body { background: var(--paper); color: var(--ivory); -webkit-font-smoothing: an
 .marquee { display: flex; gap: 56px; white-space: nowrap; animation: marquee 48s linear infinite; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .marquee, .zoom img { animation: none; transition: none; } }
+.format-tab:focus { outline: none; }
+.format-tab:focus-visible { outline: none; border-bottom-color: var(--gold) !important; }
