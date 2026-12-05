@@ -20,6 +20,32 @@ To automate opening, set `SELLER_AGENT_PRIVATE_KEY`, `AUCTION_ID`, `SEPOLIA_RPC_
 
 Import the repository as a Next.js project in Vercel. Set `NEXT_PUBLIC_AUCTION_ADDRESS` and optionally `NEXT_PUBLIC_SEPOLIA_RPC_URL` before building. Only use a browser-safe RPC URL in a public variable. Keep all signing keys out of Vercel's frontend project. Run `npm run build` and `node scripts/deploy.mjs --check` locally to verify the app and compile Solidity.
 
+## Market formats
+
+The **Market formats** tab runs four market types through `contracts/MarketFormats.sol`. Each format lists four example lots: two physical antiques with onchain receipts and two Cabinet NFTs. You can try any lot in practice mode, or open it on Sepolia.
+
+| Format | Onchain flow |
+|---|---|
+| Dutch auction | The seller escrows the token. The price falls linearly from the start price to the floor. The first `takeDutch` at or below the buyer's maximum wins. |
+| Sealed-bid auction | Bidders `commit` `keccak256(abi.encode(chainid, contract, id, bidder, points, salt))`. After close, they `reveal` during the reveal window, and the highest valid reveal wins. The browser stores the salt locally. |
+| Batch auction | Sellers escrow tokens with sell orders, and buyers place buy orders (max 12 per side, one order per wallet). At close, sorted bids and asks match pairwise, and every pair clears at the highest matched ask. Unmatched tokens go back to their sellers. |
+| Prediction market | The title holds the outcomes (`Question? \| Yes \| No`, up to 3). Each wallet gets one free pick. The creator resolves after close. There is no stake or payout. |
+
+All calls send 0 ETH, and network gas applies. Deploy with `/deploy` or `node --env-file=.env.local scripts/deploy.mjs --formats`, then set `NEXT_PUBLIC_FORMATS_ADDRESS`. Physical lots use the same `[Physical] ` title prefix as Auction3. Auction3 does not verify authenticity or fulfillment.
+
+## LangGraph market-formats agent
+
+`scripts/format-agent.mjs` runs a LangGraph `StateGraph` (`lib/format-agent.js`): **observe → propose → guard → act**.
+
+- **observe** reads the market, current Dutch price, order book, tally, and the agent's own commit, order, and pick.
+- **propose** asks Claude (`@langchain/anthropic`, `claude-opus-5-5` at low effort, JSON-schema structured output) for one action. Without Anthropic credentials, or if the call fails, it uses the auditable rule policy (`patient`, `steady`, or `competitive`).
+- **guard** enforces the mandate in code. Points never exceed `AGENT_CAP`, the action must fit the market phase, the creator cannot trade, and an expired mandate blocks everything. A model proposal cannot get past it.
+- **act** simulates, then sends the transaction. Sealed-bid salts are kept in `.agent-salts.json` (git-ignored) for the reveal.
+
+Run `node --env-file=.env.local scripts/format-agent.mjs --watch` with `FORMATS_MARKET_ID`, `AGENT_CAP`, `AGENT_STRATEGY`, optional `AGENT_PICK`, `FORMAT_AGENT_PRIVATE_KEY` (gas-only wallet), `SEPOLIA_RPC_URL`, and `NEXT_PUBLIC_FORMATS_ADDRESS`. Add `--dry-run` to see the decision without sending it. To let Claude propose, sign in with `ant auth login` and set `FORMAT_AGENT_USE_CLAUDE=1`, or set `ANTHROPIC_API_KEY`.
+
+Tests: `npm test` runs the unit tests, including a rogue-model proposal that the guard blocks. `npm run test:chain` needs a local EVM on `127.0.0.1:18545` with chain ID 1337, for example `npx ganache --port 18545 --chain.chainId 1337 --chain.hardfork shanghai`.
+
 ## Governed buyer agent
 
 Run the included Node.js worker separately from Vercel. It uses auditable rules and the official `@bloxchain/sdk` with viem, so bidding has no model dependency. Choose `patient`, `steady`, or `competitive` for `AGENT_STRATEGY`. The strategy evaluates the current minimum, recent distinct bidders, time remaining, and the onchain cap.

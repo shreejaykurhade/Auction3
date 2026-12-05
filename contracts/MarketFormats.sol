@@ -30,7 +30,6 @@ contract MarketFormats is ReentrancyGuard {
     mapping(uint256 => mapping(address => uint8)) public picks;
     mapping(uint256 => uint256[3]) public tally;
     mapping(uint256 => uint8) public outcomes;
-    mapping(uint256 => mapping(address => uint256)) public prediction;
     uint256 public count;
     event Opened(uint256 indexed id, Kind kind, address indexed creator);
     event Finalized(uint256 indexed id, address winner, uint128 points, uint256 paymentWei);
@@ -40,10 +39,12 @@ contract MarketFormats is ReentrancyGuard {
     error Invalid();
 
     function getMarket(uint256 id) external view returns (Market memory) { return markets[id]; }
+    function getBook(uint256 id) external view returns (Order[] memory buyOrders, Order[] memory sellOrders) { return (buys[id], sells[id]); }
+    function getTally(uint256 id) external view returns (uint256[3] memory) { return tally[id]; }
 
     function open(Kind kind, string calldata title, address collection, uint256 tokenId, uint64 secondsOpen, uint64 revealSeconds, uint128 ceiling, uint128 floor) external nonReentrant returns (uint256 id) {
         if (bytes(title).length == 0 || bytes(title).length > 160 || secondsOpen < 60 || secondsOpen > 30 days) revert Invalid();
-        if (kind != Kind.Prediction && collection.code.length == 0) revert Invalid();
+        if (kind == Kind.Prediction ? collection != address(0) : collection.code.length == 0) revert Invalid();
         if (kind == Kind.Dutch && (ceiling <= floor || floor == 0)) revert Invalid();
         if (kind == Kind.Sealed && (revealSeconds < 60 || revealSeconds > 7 days || floor == 0)) revert Invalid();
         id = ++count;
