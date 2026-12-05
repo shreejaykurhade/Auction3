@@ -8,7 +8,8 @@ import { governanceUrl } from '../../lib/governance';
 import { SiteFooter, SiteHeader } from '../ui/chrome';
 
 const targets = [
-  { id: 'auction', name: 'Auction3', route: '/api/deployment-bytecode', env: 'NEXT_PUBLIC_AUCTION_ADDRESS', detail: 'English auctions with a reserve, minimum step and anti-sniping clock. Used by the auction floor and the seller desk.' },
+  { id: 'auction', name: 'Auction3', route: '/api/deployment-bytecode', env: 'NEXT_PUBLIC_AUCTION_ADDRESS', detail: 'English auctions with a reserve, minimum step and anti-sniping clock, for any asset: NFTs, tokens, vault shares, editions or contract ownership.' },
+  { id: 'receipts', name: 'ItemReceipts', route: '/api/receipts-bytecode', env: 'NEXT_PUBLIC_RECEIPTS_ADDRESS', detail: 'Receipts for physical items. Sellers mint one with a description, condition and delivery terms, then list it.' },
   { id: 'formats', name: 'MarketFormats', route: '/api/formats-bytecode', env: 'NEXT_PUBLIC_FORMATS_ADDRESS', detail: 'Dutch, sealed-bid and batch auctions, plus prediction picks. Used by the Formats page.' },
 ];
 
