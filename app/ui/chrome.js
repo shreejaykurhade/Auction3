@@ -42,7 +42,7 @@ export function SiteFooter() {
   return <Box component="footer" style={{ borderTop: '1px solid var(--line)' }} pt={72} pb={40}>
     <Container size="xl">
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing={48}>
-        <Stack gap="md"><Logo /><Text c="dark.2" fz="sm" maw={260}>Antiques and digital collectibles at auction on Sepolia.</Text></Stack>
+        <Stack gap="md"><Logo /><Text c="dark.2" fz="sm" maw={260}>Onchain auctions for NFTs, tokens, vault shares, contracts and physical items.</Text></Stack>
         {columns.map(([title, items]) => <Stack key={title} gap={10}><Text fz="sm" c="dark.0">{title}</Text>
           {items.map(([href, label]) => <Anchor key={href} href={href} c="dark.2" fz="sm" target={href.startsWith('http') ? '_blank' : undefined}>{label}</Anchor>)}</Stack>)}
       </SimpleGrid>

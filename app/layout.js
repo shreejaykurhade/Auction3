@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 
 export const metadata = {
   title: 'Auction3',
-  description: 'Antiques and digital collectibles at auction on Sepolia. Bid yourself, or send an agent with a fixed limit.',
+  description: 'Auction anything you hold onchain: NFTs, tokens, vault shares, editions, contracts and physical items with a receipt. Bid yourself, or send an agent with a fixed limit.',
 };
 
 export default function Layout({ children }) {
