@@ -3,9 +3,9 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { compileContracts } from '../lib/compile.mjs';
 
-// node scripts/deploy.mjs [--formats] [--check]
-const name = process.argv.includes('--formats') ? 'MarketFormats' : 'Auction3';
-const envName = name === 'MarketFormats' ? 'NEXT_PUBLIC_FORMATS_ADDRESS' : 'NEXT_PUBLIC_AUCTION_ADDRESS';
+// node scripts/deploy.mjs [--formats | --receipts] [--check]
+const name = process.argv.includes('--formats') ? 'MarketFormats' : process.argv.includes('--receipts') ? 'ItemReceipts' : 'Auction3';
+const envName = { MarketFormats: 'NEXT_PUBLIC_FORMATS_ADDRESS', ItemReceipts: 'NEXT_PUBLIC_RECEIPTS_ADDRESS', Auction3: 'NEXT_PUBLIC_AUCTION_ADDRESS' }[name];
 const compiled = compileContracts([name])[`${name}.sol`][name];
 if (process.argv.includes('--check')) {
   console.log(`${name} compiled successfully`);

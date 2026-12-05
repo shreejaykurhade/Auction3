@@ -166,7 +166,7 @@ if (process.argv.includes('--list-lot')) {
   const nft = [{ type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [] }];
   await call(deployer, state.collection, nft, 'approve', [auction, tokenId]);
   const titles = ['Ammonite Spiral', 'Trilobite Shield', 'Amber Insect Inclusion', 'Petrified Wood Cross-Section', 'Fossil Fern Impression', 'Brass Surveyor Compass', 'Enamel Pocket Watch', 'Celestial Brass Astrolabe', 'Blue Porcelain Apothecary Jar', 'Mechanical Typewriter Key Set'];
-  const receipt = await call(deployer, auction, auctionAbi, 'createLot', [state.collection, tokenId, titles[Number(tokenId) - 1], BigInt(env.LOT_SECONDS ?? '900'), 5n, 1n]);
+  const receipt = await call(deployer, auction, auctionAbi, 'createLot', [{ standard: 0, token: state.collection, id: tokenId, amount: 1n }, titles[Number(tokenId) - 1], BigInt(env.LOT_SECONDS ?? '900'), 5n, 1n]);
   const id = await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'count', blockNumber: receipt.blockNumber });
   state.lot = String(id); state.nextToken = Number(tokenId) + 1; save();
   console.log(`  lot #${id} is live for ${env.LOT_SECONDS ?? 900}s`);

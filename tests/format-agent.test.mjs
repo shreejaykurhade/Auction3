@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildFormatAgent, describe, guard, ruleProposal } from '../lib/format-agent.js';
 
-const base = { creator: '0xc', collection: '0xa', tokenId: 1n, start: 1000n, close: 1600n, revealEnd: 1600n, ceiling: 100n, floor: 20n, winner: '0x0', result: 0n, settled: false };
+const base = { creator: '0xc', asset: { standard: 0, token: '0xa', id: 1n, amount: 1n }, start: 1000n, close: 1600n, revealEnd: 1600n, ceiling: 100n, floor: 20n, winner: '0x0', result: 0n, settled: false };
 const mine = { creator: false, committed: false, ordered: false, pick: 0 };
 const snap = (market, extra = {}) => ({ id: 1n, market: { ...base, ...market }, now: 1300n, price: 60n, book: { buyOrders: [], sellOrders: [] }, tally: [0n, 0n, 0n], mine, ...extra });
 const mandate = { cap: 70n, strategy: 'steady' };
