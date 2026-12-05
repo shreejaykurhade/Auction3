@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {IERC721} from '@openzeppelin/contracts/token/ERC721/IERC721.sol';
 import {ReentrancyGuard} from '@openzeppelin/contracts/utils/ReentrancyGuard.sol';
+import {AssetEscrow} from './AssetEscrow.sol';
 
-contract MarketFormats is ReentrancyGuard {
+contract MarketFormats is AssetEscrow, ReentrancyGuard {
     enum Kind { Dutch, Sealed, Batch, Prediction }
     struct Market {
         Kind kind;
         address creator;
-        address collection;
-        uint256 tokenId;
+        Asset asset;
         uint64 start;
         uint64 close;
         uint64 revealEnd;
@@ -42,16 +41,22 @@ contract MarketFormats is ReentrancyGuard {
     function getBook(uint256 id) external view returns (Order[] memory buyOrders, Order[] memory sellOrders) { return (buys[id], sells[id]); }
     function getTally(uint256 id) external view returns (uint256[3] memory) { return tally[id]; }
 
-    function open(Kind kind, string calldata title, address collection, uint256 tokenId, uint64 secondsOpen, uint64 revealSeconds, uint128 ceiling, uint128 floor) external nonReentrant returns (uint256 id) {
+    /// Prediction: asset must be empty. Batch: asset is the template every sell order matches
+    /// (ERC721: any token of the collection; ERC20/ERC1155: `amount` units per order).
+    function open(Kind kind, string calldata title, Asset calldata asset, uint64 secondsOpen, uint64 revealSeconds, uint128 ceiling, uint128 floor) external nonReentrant returns (uint256 id) {
         if (bytes(title).length == 0 || bytes(title).length > 160 || secondsOpen < 60 || secondsOpen > 30 days) revert Invalid();
-        if (kind == Kind.Prediction ? collection != address(0) : collection.code.length == 0) revert Invalid();
+        if (kind == Kind.Prediction) { if (asset.token != address(0)) revert Invalid(); }
+        else {
+            _checkAsset(asset);
+            if (kind == Kind.Batch && asset.standard == Standard.Ownership) revert Invalid();
+        }
         if (kind == Kind.Dutch && (ceiling <= floor || floor == 0)) revert Invalid();
         if (kind == Kind.Sealed && (revealSeconds < 60 || revealSeconds > 7 days || floor == 0)) revert Invalid();
         id = ++count;
         uint64 start = uint64(block.timestamp);
         uint64 close = start + secondsOpen;
-        markets[id] = Market(kind, msg.sender, collection, tokenId, start, close, kind == Kind.Sealed ? close + revealSeconds : close, ceiling, floor, address(0), 0, false, title);
-        if (kind == Kind.Dutch || kind == Kind.Sealed) _transfer(collection, msg.sender, address(this), tokenId);
+        markets[id] = Market(kind, msg.sender, asset, start, close, kind == Kind.Sealed ? close + revealSeconds : close, ceiling, floor, address(0), 0, false, title);
+        if (kind == Kind.Dutch || kind == Kind.Sealed) _pull(asset, msg.sender);
         emit Opened(id, kind, msg.sender);
     }
 
@@ -99,7 +104,7 @@ contract MarketFormats is ReentrancyGuard {
             --index;
         }
         book[index] = Order(msg.sender, points, tokenId);
-        if (sell) _transfer(m.collection, msg.sender, address(this), tokenId);
+        if (sell) _pull(_unit(m.asset, tokenId), msg.sender);
     }
 
     function closeAuction(uint256 id) external nonReentrant {
@@ -114,7 +119,7 @@ contract MarketFormats is ReentrancyGuard {
         if (matched > 0) m.result = sellers[matched - 1].points;
         for (uint256 i; i < sellers.length; ++i) {
             address receiver = i < matched ? buyers[i].trader : sellers[i].trader;
-            _transfer(m.collection, address(this), receiver, sellers[i].tokenId);
+            _push(_unit(m.asset, sellers[i].tokenId), receiver);
             if (i < matched) emit BatchFill(id, sellers[i].trader, receiver, sellers[i].tokenId, m.result);
         }
         emit Finalized(id, address(0), m.result, 0);
@@ -138,13 +143,13 @@ contract MarketFormats is ReentrancyGuard {
 
     function _finishItem(uint256 id, Market storage m) private {
         m.settled = true;
-        _transfer(m.collection, address(this), m.winner == address(0) ? m.creator : m.winner, m.tokenId);
+        _push(m.asset, m.winner == address(0) ? m.creator : m.winner);
         emit Finalized(id, m.winner, m.result, 0);
     }
 
-    function _transfer(address asset, address from, address to, uint256 tokenId) private {
-        IERC721 token = IERC721(asset);
-        token.transferFrom(from, to, tokenId);
-        if (token.ownerOf(tokenId) != to) revert Invalid();
+    /// One batch unit: ERC721 orders name their own token; fungible orders use the template.
+    function _unit(Asset memory template, uint256 tokenId) private pure returns (Asset memory unit) {
+        unit = template;
+        if (template.standard == Standard.ERC721) unit.id = tokenId;
     }
 }

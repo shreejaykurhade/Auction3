@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-interface Collectible {
-    function transferFrom(address from, address to, uint256 id) external;
-    function ownerOf(uint256 id) external view returns (address);
-}
+import {ReentrancyGuard} from '@openzeppelin/contracts/utils/ReentrancyGuard.sol';
+import {AssetEscrow} from './AssetEscrow.sol';
 
-contract Auction3 {
+contract Auction3 is AssetEscrow, ReentrancyGuard {
     struct Lot {
         address seller;
-        address collection;
-        uint256 tokenId;
+        Asset asset;
         uint64 end;
         uint64 hardEnd;
         uint128 reserve;
@@ -39,21 +36,20 @@ contract Auction3 {
     error InvalidBid();
     error OutsideMandate();
 
-    function createLot(address collection, uint256 tokenId, string calldata title, uint64 duration, uint128 reserve, uint128 increment) external returns (uint256 id) {
-        return _createLot(collection, tokenId, title, duration, reserve, increment, address(0), 20, 90);
+    function createLot(Asset calldata asset, string calldata title, uint64 duration, uint128 reserve, uint128 increment) external nonReentrant returns (uint256 id) {
+        return _createLot(asset, title, duration, reserve, increment, address(0), 20, 90);
     }
 
-    function createManagedLot(address collection, uint256 tokenId, string calldata title, uint64 duration, uint128 reserve, uint128 increment, address agent, uint32 window, uint32 maxExtension) external returns (uint256) {
-        return _createLot(collection, tokenId, title, duration, reserve, increment, agent, window, maxExtension);
+    function createManagedLot(Asset calldata asset, string calldata title, uint64 duration, uint128 reserve, uint128 increment, address agent, uint32 window, uint32 maxExtension) external nonReentrant returns (uint256) {
+        return _createLot(asset, title, duration, reserve, increment, agent, window, maxExtension);
     }
 
-    function _createLot(address collection, uint256 tokenId, string calldata title, uint64 duration, uint128 reserve, uint128 increment, address agent, uint32 window, uint32 maxExtension) private returns (uint256 id) {
-        if (collection.code.length == 0 || bytes(title).length == 0 || bytes(title).length > 100 || duration < 60 || duration > 30 days || increment == 0 || reserve == 0 || window > 300 || maxExtension > 3600 || maxExtension < window) revert InvalidLot();
+    function _createLot(Asset calldata asset, string calldata title, uint64 duration, uint128 reserve, uint128 increment, address agent, uint32 window, uint32 maxExtension) private returns (uint256 id) {
+        if (bytes(title).length == 0 || bytes(title).length > 100 || duration < 60 || duration > 30 days || increment == 0 || reserve == 0 || window > 300 || maxExtension > 3600 || maxExtension < window) revert InvalidLot();
         id = ++count;
         Lot storage lot = lots[id];
         lot.seller = msg.sender;
-        lot.collection = collection;
-        lot.tokenId = tokenId;
+        lot.asset = asset;
         lot.reserve = reserve;
         lot.increment = increment;
         lot.title = title;
@@ -62,8 +58,7 @@ contract Auction3 {
         lot.extensionWindow = window;
         lot.awaitingStart = true;
         lot.hardEnd = maxExtension;
-        Collectible(collection).transferFrom(msg.sender, address(this), tokenId);
-        if (Collectible(collection).ownerOf(tokenId) != address(this)) revert InvalidLot();
+        _pull(asset, msg.sender);
         if (agent == address(0)) _start(lot, id);
         emit Listed(id, msg.sender);
     }
@@ -82,13 +77,12 @@ contract Auction3 {
         emit AuctionStarted(id, lot.end);
     }
 
-    function cancelLot(uint256 id) external {
+    function cancelLot(uint256 id) external nonReentrant {
         Lot storage lot = lots[id];
         if (lot.seller != msg.sender || lot.closed || lot.leader != address(0)) revert InvalidLot();
         lot.closed = true;
         lot.cancelled = true;
-        Collectible(lot.collection).transferFrom(address(this), lot.seller, lot.tokenId);
-        if (Collectible(lot.collection).ownerOf(lot.tokenId) != lot.seller) revert InvalidLot();
+        _push(lot.asset, lot.seller);
         emit AuctionCancelled(id);
     }
 
@@ -119,13 +113,12 @@ contract Auction3 {
         emit BidAccepted(id, msg.sender, amount);
     }
 
-    function settle(uint256 id) external {
+    function settle(uint256 id) external nonReentrant {
         Lot storage lot = lots[id];
         if (lot.seller == address(0) || lot.closed || lot.awaitingStart || block.timestamp < lot.end) revert InvalidLot();
         lot.closed = true;
         address recipient = lot.leader == address(0) ? lot.seller : lot.leader;
-        Collectible(lot.collection).transferFrom(address(this), recipient, lot.tokenId);
-        if (Collectible(lot.collection).ownerOf(lot.tokenId) != recipient) revert InvalidLot();
+        _push(lot.asset, recipient);
         emit Settled(id, lot.leader, lot.high, 0);
     }
 }
