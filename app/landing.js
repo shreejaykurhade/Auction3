@@ -4,20 +4,23 @@ import { Accordion, Anchor, Box, Button, Container, Grid, Group, Image, SimpleGr
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { ASSET_KINDS } from '../lib/assets';
 import { pieces } from './ui/catalogue';
 import { SiteFooter, SiteHeader } from './ui/chrome';
 
 const formats = [
-  { name: 'English', piece: 1, text: 'Open, rising bids with a reserve and a minimum step. A bid in the last seconds extends the clock, so nobody wins by sniping.' },
-  { name: 'Dutch', piece: 8, text: 'The price starts high and drops every second until it reaches the floor. The first buyer to accept wins at that price.' },
-  { name: 'Sealed bid', piece: 7, text: 'Bids go in as hashes, so nobody can see them. After the deadline, everyone reveals and the highest bid wins.' },
-  { name: 'Batch', piece: 10, text: 'Buy and sell orders collect over a set window. Every matched buyer and seller then trades at one shared price.' },
+  { name: 'English', text: 'Open, rising bids with a reserve and a minimum step. A bid in the last seconds extends the clock, so nobody wins by sniping.' },
+  { name: 'Dutch', text: 'The price starts high and drops every second until it reaches the floor. The first buyer to accept wins at that price.' },
+  { name: 'Sealed bid', text: 'Bids go in as hashes, so nobody can see them. After the deadline, everyone reveals and the highest bid wins.' },
+  { name: 'Batch', text: 'Buy and sell orders collect over a set window. Every matched buyer and seller then trades at one shared price.' },
+  { name: 'Prediction', text: 'Not a sale: a question with two or three outcomes. One free pick per wallet, and the result is posted after the close.' },
 ];
 
 const faqs = [
   ['Do bids cost ETH?', 'No. Bids are whole-number points, and every bid and settlement sends 0 ETH. You pay only Sepolia gas.'],
   ['What stops an agent from overspending?', 'An agent bids through a Bloxchain account. Its key can sign only placeBid on this auction contract, and the contract rejects any bid above the cap or after the expiry that the owner signed.'],
-  ['How do physical items work?', 'The seller lists an ERC-721 receipt that describes the object and how it will be delivered. The receipt settles to the winner, and the seller ships the object or arranges pickup. Auction3 does not check authenticity or delivery.'],
+  ['How do physical items work?', 'The seller mints a receipt onchain that describes the object, its condition and how it will be delivered, then lists the receipt. The winner receives it, and the seller ships the object or arranges pickup. Auction3 does not check authenticity or delivery.'],
+  ['Can I sell a smart contract?', 'Yes, if it uses Ownable. You reserve it, transfer ownership to the auction contract, and list it. The winner becomes the owner. Contracts that use two-step ownership leave the winner as pending owner, who then accepts.'],
   ['Can I switch between selling and buying?', 'Yes. Sign out and sign back in with a different role or wallet account. A seller wallet can’t bid on its own lots.'],
 ];
 
@@ -47,7 +50,7 @@ export default function Landing() {
         <Grid gutter={{ base: 40, md: 80 }} align="end">
           <Grid.Col span={{ base: 12, md: 7 }}>
             <Title order={1} style={{ letterSpacing: '-0.035em' }}>Fossils, brass and code, sold to the highest bidder.</Title>
-            <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={560} lh={1.5}>Auction3 is an auction house on Sepolia for antiques and digital collectibles. Bid yourself, or let an agent bid for you within a limit it can’t go over.</Text>
+            <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={560} lh={1.5}>Auction3 is an auction house on Sepolia for anything you hold onchain: NFTs, tokens, vault shares, editions, even ownership of a smart contract. Physical items sell with an onchain receipt. Bid yourself, or let an agent bid for you within a limit it can’t go over.</Text>
             <Group gap="xl" mt={44}>
               <Button component={Link} href="/market" size="lg" px={32}>View the sale</Button>
               <Anchor component={Link} href="/market?view=seller" className="link-quiet" fz="md">Sell an item</Anchor>
@@ -76,14 +79,13 @@ export default function Landing() {
         <Container size="xl" py={{ base: 64, md: 104 }}>
           <Grid gutter={48} mb={40}>
             <Grid.Col span={{ base: 12, md: 5 }}><Title order={2}>Four ways to sell</Title></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 7 }}><Text fz="lg" c="dark.1" maw={560}>Each format has its own contract on Sepolia. Items are held in escrow until the sale ends. You can try every format with sample lots before listing anything.</Text></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 7 }}><Text fz="lg" c="dark.1" maw={560}>Every format runs onchain. What you sell stays in escrow until the sale ends, then goes to the winner, or back to you if nobody buys.</Text></Grid.Col>
           </Grid>
-          {formats.map(({ name, piece, text }) => <Grid key={name} gutter={32} py={32} align="center" className="rule">
+          {formats.map(({ name, text }) => <Grid key={name} gutter={32} py={32} align="center" className="rule">
             <Grid.Col span={{ base: 12, sm: 4 }}><Text className="serif" fz={{ base: 30, md: 40 }} lh={1}>{name}</Text></Grid.Col>
-            <Grid.Col span={{ base: 9, sm: 6 }}><Text c="dark.1" maw={520}>{text}</Text></Grid.Col>
-            <Grid.Col span={{ base: 3, sm: 2 }}><Box className="zoom" bg="#1a1917" ml="auto" maw={120}><Image src={pieces[piece - 1].image} alt="" className="lot-image" /></Box></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 8 }}><Text c="dark.1" maw={560}>{text}</Text></Grid.Col>
           </Grid>)}
-          <Box className="rule" pt={32}><Anchor component={Link} href="/market?view=formats" className="link-quiet">Try the formats</Anchor></Box>
+          <Box className="rule" pt={32}><Anchor component={Link} href="/market?view=formats" className="link-quiet">Open a sale</Anchor></Box>
         </Container>
       </Box>
 
@@ -112,15 +114,16 @@ export default function Landing() {
         </Container>
       </Box>
 
-      <Box className="rule" id="physical">
+      <Box className="rule" id="assets">
         <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Title order={2} maw={640} mb={48}>Physical objects and digital originals in one catalogue.</Title>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing={{ base: 48, md: 32 }}>
-            <Stack gap="md"><Box className="zoom" bg="#1a1917"><Image src={pieces[6].image} alt={pieces[6].title} className="lot-image" /></Box>
-              <Text className="serif" fz={26}>Physical items</Text><Text c="dark.1" maw={480}>An ERC-721 receipt stands in for the object and states its condition and how it will be delivered. The receipt is held in escrow and goes to the winner. The seller then ships the object or arranges pickup.</Text></Stack>
-            <Stack gap="md"><Box className="zoom" bg="#1a1917"><Image src={pieces[2].image} alt={pieces[2].title} className="lot-image" /></Box>
-              <Text className="serif" fz={26}>Digital collectibles</Text><Text c="dark.1" maw={480}>You can list any Sepolia ERC-721 you own. Ownership is checked before the token goes into escrow, and the token goes to the winner automatically when the sale ends.</Text></Stack>
+          <Grid gutter={48} mb={40}>
+            <Grid.Col span={{ base: 12, md: 5 }}><Title order={2}>What you can sell</Title></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 7 }}><Text fz="lg" c="dark.1" maw={560}>Paste a contract address and Auction3 reads what it is. It checks that you hold it before anything goes into escrow.</Text></Grid.Col>
+          </Grid>
+          <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing={0}>
+            {ASSET_KINDS.map(({ id, label, hint }) => <Stack key={id} gap={8} py={28} pr={32} className="rule"><Text className="serif" fz={26}>{label}</Text><Text c="dark.1" fz="sm" maw={360}>{hint}</Text></Stack>)}
           </SimpleGrid>
+          <Box className="rule" pt={32}><Anchor component={Link} href="/market?view=seller" className="link-quiet">List something</Anchor></Box>
         </Container>
       </Box>
 
