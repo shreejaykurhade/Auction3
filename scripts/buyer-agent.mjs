@@ -1,10 +1,12 @@
-import { GuardController, GUARD_CONTROLLER_FUNCTION_SELECTORS, MetaTransactionSigner, TxAction } from '@bloxchain/sdk';
+import { existsSync, readFileSync } from 'node:fs';
+import { GuardController, GUARD_CONTROLLER_FUNCTION_SELECTORS, MetaTransactionSigner, TxAction, readInnerOutcomes } from '@bloxchain/sdk';
 import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, keccak256, toBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { auctionAbi, nextAgentAction } from '../lib/auction.js';
 
-const env = process.env;
+const saved = existsSync(new URL('../.agent-state.json', import.meta.url)) ? JSON.parse(readFileSync(new URL('../.agent-state.json', import.meta.url), 'utf8')) : {};
+const env = { ...process.env, BLOXCHAIN_ACCOUNT: process.env.BLOXCHAIN_ACCOUNT || saved.account, AUCTION_ID: process.env.AUCTION_ID || saved.lot };
 const target = env.NEXT_PUBLIC_AUCTION_ADDRESS;
 const account = env.BLOXCHAIN_ACCOUNT;
 const strategy = env.AGENT_STRATEGY ?? 'patient';
@@ -47,8 +49,10 @@ async function tick() {
   const unsigned = await guard.generateUnsignedMetaTransactionForNew(agent.address, target, 0n, 350_000n, keccak256(toBytes(env.BID_OPERATION_TYPE ?? 'AUCTION3_BID')), calldata.slice(0, 10), `0x${calldata.slice(10)}`, params);
   const signed = await signer.signMetaTransactionWithWallet(unsigned);
   const transaction = await guard.requestAndApproveExecution(signed, { from: broadcaster.address });
-  await guard.waitForTransactionAndAssertInner(transaction);
-  console.log(`Bid ${action.amount} points confirmed: ${transaction.hash}`);
+  const receipt = await reader.waitForTransactionReceipt({ hash: transaction.hash });
+  const outcomes = readInnerOutcomes(receipt);
+  if (receipt.status !== 'success' || !outcomes.some((o) => o.statusName === 'COMPLETED')) throw new Error(`Governed bid did not complete: ${transaction.hash} (${outcomes.map((o) => o.statusName).join(',') || 'no inner record'})`);
+  console.log(`Bid ${action.amount} points confirmed through Bloxchain account ${account}: ${transaction.hash}`);
   return true;
 }
 
