@@ -3,8 +3,12 @@
 import { Accordion, Anchor, Box, Button, Container, Grid, Group, Image, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
-import { ASSET_KINDS } from '../lib/assets';
+import { useEffect, useState } from 'react';
+import { createPublicClient, http, isAddress } from 'viem';
+import { sepolia } from 'viem/chains';
+import { ASSET_KINDS, describeAsset } from '../lib/assets';
+import { auctionAbi, displayLotTitle, isPhysicalLot } from '../lib/auction';
+import { AssetArt, assetKindLabel, useAssetMeta } from './ui/asset-view';
 import { pieces } from './ui/catalogue';
 import { SiteFooter, SiteHeader } from './ui/chrome';
 
@@ -24,6 +28,38 @@ const faqs = [
   ['Can I switch between selling and buying?', 'Yes. Sign out and sign back in with a different role or wallet account. A seller wallet can’t bid on its own lots.'],
 ];
 
+const auction = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim();
+const reader = createPublicClient({ chain: sepolia, transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim() || undefined) });
+const standards = { nft: 'ERC-721', physical: 'Receipt', token: 'ERC-20', vault: 'ERC-4626', edition: 'ERC-1155', contract: 'Ownable' };
+
+/** The most recent lots on the auction contract; empty if none or if the contract can't be read. */
+function useLatestLots(limit = 4) {
+  const [lots, setLots] = useState([]);
+  useEffect(() => {
+    if (!auction || !isAddress(auction)) return;
+    (async () => {
+      const count = await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'count' });
+      const ids = Array.from({ length: Number(count < BigInt(limit) ? count : BigInt(limit)) }, (_, i) => count - BigInt(i));
+      setLots(await Promise.all(ids.map(async (id) => ({ id, ...await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'getLot', args: [id] }) }))));
+    })().catch(() => setLots([]));
+  }, [limit]);
+  return lots;
+}
+
+function LiveLot({ lot }) {
+  const meta = useAssetMeta(reader, lot.asset);
+  const title = displayLotTitle(lot.title);
+  const physical = isPhysicalLot(lot.title);
+  return <Stack gap={14}>
+    <AssetArt asset={lot.asset} meta={meta} title={title} physical={physical} />
+    <div>
+      <Text className="label">Lot {String(lot.id).padStart(3, '0')} · {assetKindLabel(lot.asset, meta, physical)}</Text>
+      <Text className="serif" fz={20} lh={1.25} mt={4} lineClamp={2}>{title}</Text>
+      <Text fz="sm" c="dark.2" mt={2}>{lot.closed ? (lot.high ? `Sold at ${lot.high} pts` : 'Closed') : lot.high ? `Bidding at ${lot.high} pts` : `Opens at ${lot.reserve} pts`}{physical ? '' : ` · ${describeAsset(lot.asset, meta)}`}</Text>
+    </div>
+  </Stack>;
+}
+
 function LotTile({ piece, caption }) {
   return <Stack gap={14}>
     <Box className="zoom" bg="#1a1917"><Image src={piece.image} alt={piece.title} className="lot-image" /></Box>
@@ -41,39 +77,40 @@ export default function Landing() {
     // Old deep links (/?collection=…&token=…) now open the seller desk.
     if (window.location.search.includes('collection=')) router.replace(`/market${window.location.search}`);
   }, [router]);
-  const hero = pieces[7];
+  const latest = useLatestLots();
 
   return <>
     <SiteHeader />
     <Box component="main">
-      <Container size="xl" pt={{ base: 48, md: 88 }} pb={{ base: 64, md: 120 }}>
-        <Grid gutter={{ base: 40, md: 80 }} align="end">
+      <Container size="xl" pt={{ base: 48, md: 96 }} pb={{ base: 64, md: 120 }}>
+        <Grid gutter={{ base: 48, md: 96 }} align="end">
           <Grid.Col span={{ base: 12, md: 7 }}>
-            <Title order={1} style={{ letterSpacing: '-0.035em' }}>Fossils, brass and code, sold to the highest bidder.</Title>
-            <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={560} lh={1.5}>Auction3 is an auction house on Sepolia for anything you hold onchain: NFTs, tokens, vault shares, editions, even ownership of a smart contract. Physical items sell with an onchain receipt. Bid yourself, or let an agent bid for you within a limit it can’t go over.</Text>
+            <Title order={1} style={{ letterSpacing: '-0.035em' }}>Auction anything you hold onchain.</Title>
+            <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={580} lh={1.5}>NFTs, tokens, vault shares, editions, even the keys to a smart contract. Physical items sell with an onchain receipt. Bid yourself, or send an agent with a limit it can’t go over.</Text>
             <Group gap="xl" mt={44}>
-              <Button component={Link} href="/market" size="lg" px={32}>View the sale</Button>
-              <Anchor component={Link} href="/market?view=seller" className="link-quiet" fz="md">Sell an item</Anchor>
+              <Button component={Link} href="/market?view=seller" size="lg" px={32}>Sell something</Button>
+              <Anchor component={Link} href="/market" className="link-quiet" fz="md">Browse lots</Anchor>
             </Group>
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 5 }}>
-            <Box className="zoom" bg="#1a1917"><Image src={hero.image} alt={hero.title} className="lot-image" /></Box>
-            <Group justify="space-between" mt={14}><Text fz="sm" c="dark.1">{hero.title}</Text><Text fz="sm" c="dark.2">{hero.era}</Text></Group>
+            <Text fz="sm" c="dark.2" mb="xs">On the block</Text>
+            <Stack gap={0}>{ASSET_KINDS.map(({ id, label }) => <Group key={id} justify="space-between" py={14} className="rule"><Text className="serif" fz={{ base: 22, md: 26 }}>{label}</Text><Text ff="monospace" fz="xs" c="dark.2">{standards[id]}</Text></Group>)}</Stack>
+            <Text fz="xs" c="dark.3" mt="md">Sepolia testnet. Bids are points and every sale settles with 0 ETH.</Text>
           </Grid.Col>
         </Grid>
       </Container>
 
-      <Box className="rule">
+      {latest.length > 0 && <Box className="rule">
         <Container size="xl" py={{ base: 64, md: 104 }}>
           <Group justify="space-between" align="flex-end" mb={48}>
-            <Title order={2} maw={560}>In the room this week</Title>
+            <Title order={2} maw={560}>Latest lots</Title>
             <Anchor component={Link} href="/market" className="link-quiet">All lots</Anchor>
           </Group>
           <SimpleGrid cols={{ base: 2, md: 4 }} spacing={{ base: 20, md: 32 }} verticalSpacing={48}>
-            {[pieces[0], pieces[6], pieces[2], pieces[5]].map((piece) => <Anchor key={piece.id} component={Link} href="/market" underline="never" c="inherit"><LotTile piece={piece} /></Anchor>)}
+            {latest.map((lot) => <Anchor key={String(lot.id)} component={Link} href="/market" underline="never" c="inherit"><LiveLot lot={lot} /></Anchor>)}
           </SimpleGrid>
         </Container>
-      </Box>
+      </Box>}
 
       <Box className="rule" id="formats">
         <Container size="xl" py={{ base: 64, md: 104 }}>
