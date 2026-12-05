@@ -1,8 +1,9 @@
 'use client';
 
-import { Anchor, Box, Button, Chip, Grid, Group, NumberInput, Select, SegmentedControl, Skeleton, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Button, Grid, Group, NumberInput, Select, SegmentedControl, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import AssetPicker from './ui/asset-picker';
 
 function Section({ title, note, children }) {
   return <Grid gutter={{ base: 16, md: 48 }} py={40} className="rule">
@@ -11,46 +12,28 @@ function Section({ title, note, children }) {
   </Grid>;
 }
 
-export default function SellerStudio({ initialItem, account, busy, configured, onConnect, onList, ownLots, onPick }) {
+export default function SellerStudio({ initialItem, account, busy, configured, onConnect, onList, ownLots, onPick, reader, run }) {
   const [duration, setDuration] = useState({ days: 0, hours: 0, minutes: 10 });
   const [mode, setMode] = useState('immediate');
-  const [kind, setKind] = useState('digital');
   const [extension, setExtension] = useState('20');
-  const [item, setItem] = useState(initialItem ?? { title: '', collection: '', id: '' });
-  const [inventory, setInventory] = useState({ account: '', items: [] });
-  useEffect(() => { if (initialItem) setItem(initialItem); }, [initialItem]);
-  useEffect(() => {
-    if (!account) return;
-    const controller = new AbortController();
-    fetch(`/api/inventory?account=${encodeURIComponent(account)}`, { signal: controller.signal })
-      .then(async (response) => ({ ok: response.ok, ...await response.json() }))
-      .then((result) => { if (!controller.signal.aborted) setInventory({ ...result, account }); })
-      .catch(() => { if (!controller.signal.aborted) setInventory({ account, error: 'Your wallet inventory couldn’t be loaded.' }); });
-    return () => controller.abort();
-  }, [account]);
+  const initial = useMemo(() => initialItem ? { kind: 'nft', token: initialItem.collection, id: initialItem.id } : undefined, [initialItem]);
+  const [picked, setPicked] = useState(null);
+  const [title, setTitle] = useState(initialItem?.title ?? '');
+  const [touched, setTouched] = useState(Boolean(initialItem?.title));
+  useEffect(() => { if (picked && !touched) setTitle(picked.title.slice(0, 100)); }, [picked, touched]);
   const total = Number(duration.days) * 1440 + Number(duration.hours) * 60 + Number(duration.minutes);
   const validDuration = Number.isInteger(total) && total >= 1 && total <= 43200;
 
   if (!account) return <Stack gap="lg" maw={560} py={40} className="rule">
     <Text className="serif" fz={30} lh={1.15}>Sign in as a seller to list an item.</Text>
-    <Text c="dark.2">Use the wallet that holds the token. You can sign out afterwards and sign back in as a buyer or agent operator.</Text>
-    <Group><Button size="lg" onClick={onConnect}>Sign in</Button><Anchor component={Link} href="/mint" className="link-quiet">Mint something to sell</Anchor></Group>
+    <Text c="dark.2">Use the wallet that holds what you’re selling. You can sign out afterwards and sign back in as a buyer or agent operator.</Text>
+    <Group><Button size="lg" onClick={onConnect}>Sign in</Button></Group>
   </Stack>;
 
-  return <form onSubmit={(event) => { event.preventDefault(); onList(new FormData(event.currentTarget), total, mode); }}>
-    <input type="hidden" name="kind" value={kind} />
-    <Section title="The item" note="Ownership is checked onchain before the token goes into escrow.">
-      <SegmentedControl value={kind} onChange={setKind} data={[{ value: 'digital', label: 'Digital collectible' }, { value: 'physical', label: 'Physical item' }]} styles={{ root: { background: 'var(--paper-deep)' } }} />
-      {kind === 'physical' && <Text fz="sm" c="dark.1">List the item’s ERC-721 receipt. The receipt should describe the object, its condition and how it will be delivered. After the sale, you deliver it to the winner.</Text>}
-      <Box>
-        <Text fz="sm" c="dark.2" mb={8}>In your wallet</Text>
-        {inventory.account !== account ? <Skeleton h={28} /> : inventory.error ? <Text fz="sm" c="dark.2">{inventory.error}</Text> : inventory.items?.length
-          ? <Group gap={6}>{inventory.items.map((owned) => <Chip key={`${owned.collection}-${owned.id}`} size="sm" radius={2} variant="outline" checked={item.collection === owned.collection && String(item.id) === String(owned.id)} onChange={() => setItem(owned)}>{owned.title} #{owned.id}</Chip>)}</Group>
-          : <Text fz="sm" c="dark.2">No tokens found. Enter one below, or <Anchor component={Link} href="/mint" fz="sm">mint the Cabinet</Anchor>.</Text>}
-      </Box>
-      <TextInput name="title" label="Title" maxLength={100} placeholder="Celestial Brass Astrolabe" value={item.title} onChange={(event) => setItem({ ...item, title: event.target.value })} required size="md" />
-      <Grid><Grid.Col span={{ base: 12, sm: 8 }}><TextInput name="collection" label="Collection address" placeholder="0x…" value={item.collection} onChange={(event) => setItem({ ...item, collection: event.target.value })} required size="md" classNames={{ input: 'chain-address' }} /></Grid.Col>
-        <Grid.Col span={{ base: 12, sm: 4 }}><TextInput name="token" label="Token ID" inputMode="numeric" pattern="[0-9]+" placeholder="1" value={item.id} onChange={(event) => setItem({ ...item, id: event.target.value })} required size="md" /></Grid.Col></Grid>
+  return <form onSubmit={(event) => { event.preventDefault(); onList(new FormData(event.currentTarget), total, mode, picked); }}>
+    <Section title="What you’re selling" note="Anything you hold onchain, or a physical item with a receipt. It goes into escrow when bidding opens and goes to the winner at the end.">
+      <AssetPicker account={account} reader={reader} run={run} busy={busy} onChange={setPicked} initial={initial} />
+      <TextInput name="title" label="Listing title" maxLength={100} value={title} onChange={(event) => { setTitle(event.target.value); setTouched(true); }} required size="md" />
     </Section>
 
     <Section title="Terms" note="Terms are locked once the item is listed.">
@@ -64,7 +47,7 @@ export default function SellerStudio({ initialItem, account, busy, configured, o
     <Section title="Opening" note="Open bidding straight away, or let a seller agent open it later.">
       <SegmentedControl value={mode} onChange={setMode} data={[{ value: 'immediate', label: 'Open when listed' }, { value: 'agent', label: 'A seller agent opens it' }]} styles={{ root: { background: 'var(--paper-deep)' } }} />
       {mode === 'agent' && <TextInput name="agent" label="Seller agent wallet" placeholder="0x…" required size="md" description="This wallet can open the lot. You can also open it yourself." />}
-      <Group gap="xl" mt="sm"><Button type="submit" size="lg" loading={busy} disabled={!configured || !validDuration}>{mode === 'agent' ? 'List and assign agent' : 'List and open bidding'}</Button><Text fz="sm" c="dark.2">0 ETH. You pay only gas.</Text></Group>
+      <Group gap="xl" mt="sm"><Button type="submit" size="lg" loading={busy} disabled={!configured || !validDuration || !picked}>{mode === 'agent' ? 'List and assign agent' : 'List and open bidding'}</Button><Text fz="sm" c="dark.2">0 ETH. You pay only gas.</Text></Group>
     </Section>
 
     {ownLots.length > 0 && <Section title="Your lots">

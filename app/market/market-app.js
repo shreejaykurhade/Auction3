@@ -9,17 +9,17 @@ import { sepolia } from 'viem/chains';
 import { auctionAbi, displayLotTitle, isPhysicalLot, physicalLotPrefix } from '../../lib/auction';
 import { governedAccount } from '../../lib/governance';
 import AgentDesk from '../agent-desk';
-import Cabinet from '../cabinet';
 import Formats from '../formats';
 import GovernancePanel from '../governance-panel';
 import SellerStudio from '../seller-studio';
-import { pieceArtwork } from '../ui/catalogue';
+import { prepareAsset } from '../ui/asset-picker';
+import { describeAsset } from '../../lib/assets';
+import { AssetArt, assetHref, assetKindLabel, useAssetMeta } from '../ui/asset-view';
 import { SiteFooter, SiteHeader } from '../ui/chrome';
 import { ROLES, useSession } from '../ui/session';
 
 const address = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim();
 const reader = createPublicClient({ chain: sepolia, transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim() || undefined) });
-const collectionAbi = parseAbi(['function approve(address spender,uint256 tokenId)', 'function ownerOf(uint256 tokenId) view returns (address)', 'function getApproved(uint256 tokenId) view returns (address)', 'function isApprovedForAll(address owner,address operator) view returns (bool)']);
 const short = (value) => `${value.slice(0, 6)}…${value.slice(-4)}`;
 const same = (a, b) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 const views = ['auctions', 'seller', 'formats', 'agents'];
@@ -42,6 +42,11 @@ async function wallet(expected) {
   if (!same(account, expected)) throw new Error(`Your wallet is on ${short(account)}, but you signed in as ${short(expected)}. Switch back, or sign in again.`);
   if (await client.getChainId() !== sepolia.id) await client.switchChain({ id: sepolia.id });
   return { client, account };
+}
+
+function LotThumb({ lot }) {
+  const meta = useAssetMeta(reader, lot.asset);
+  return <Box w={52} h={52} style={{ flexShrink: 0 }}><AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} size={52} /></Box>;
 }
 
 function Bidder({ value }) {
@@ -96,8 +101,8 @@ export default function MarketApp() {
   const ownLots = (lots ?? []).filter((entry) => same(account, entry.seller));
   const lotId = lot?.id;
   const highBid = lot?.high;
-  const artwork = lot ? pieceArtwork(displayLotTitle(lot.title)) : null;
   const physicalLot = Boolean(lot && isPhysicalLot(lot.title));
+  const meta = useAssetMeta(reader, lot?.asset);
   const minimum = lot ? (lot.high ? lot.high + lot.increment : lot.reserve) : 0n;
   useEffect(() => {
     if (lotId === undefined) return;
@@ -131,13 +136,11 @@ export default function MarketApp() {
     finally { setBusy(false); }
   }
 
-  function list(fields, minutes, mode) {
+  function list(fields, minutes, mode, picked) {
     action(async (write, sender) => {
-      const collection = fields.get('collection');
-      if (!isAddress(collection)) throw new Error('Enter a valid collection address.');
-      const id = BigInt(fields.get('token'));
+      if (!picked) throw new Error('Choose what you’re selling first.');
       const name = displayLotTitle(String(fields.get('title')).trim());
-      const title = fields.get('kind') === 'physical' ? physicalLotPrefix + name : name;
+      const title = picked.physical ? physicalLotPrefix + name : name;
       const opening = BigInt(fields.get('opening'));
       const increment = BigInt(fields.get('step'));
       const agent = mode === 'agent' ? String(fields.get('agent')).trim() : zeroAddress;
@@ -148,15 +151,8 @@ export default function MarketApp() {
       if (!Number.isInteger(minutes) || minutes < 1 || minutes > 43200) throw new Error('Choose a duration between 1 minute and 30 days.');
       const window = Number(fields.get('window'));
       const maxExtension = window ? Number(fields.get('maxExtension')) * 60 : 0;
-      const token = { address: collection, abi: collectionAbi };
-      const owner = await reader.readContract({ ...token, functionName: 'ownerOf', args: [id] });
-      if (!same(owner, sender)) throw new Error('Your signed-in wallet doesn’t own this token.');
-      const [approved, operatorApproved] = await Promise.all([
-        reader.readContract({ ...token, functionName: 'getApproved', args: [id] }),
-        reader.readContract({ ...token, functionName: 'isApprovedForAll', args: [sender, address] }),
-      ]);
-      if (!same(approved, address) && !operatorApproved) await write('approve', [address, id], collection, collectionAbi);
-      return write('createManagedLot', [collection, id, title, BigInt(minutes) * 60n, opening, increment, agent, window, maxExtension]);
+      await prepareAsset({ reader, write, asset: picked.asset, owner: sender, spender: address });
+      return write('createManagedLot', [picked.asset, title, BigInt(minutes) * 60n, opening, increment, agent, window, maxExtension]);
     });
   }
 
@@ -185,11 +181,10 @@ export default function MarketApp() {
                 <Text fz="sm" c="dark.2" mb="sm">Lots</Text>
                 {lots === null ? <Stack gap="xs">{[1, 2, 3].map((n) => <Skeleton key={n} h={64} />)}</Stack>
                   : lots.length ? <Stack gap={0}>{lots.map((row) => {
-                    const art = pieceArtwork(displayLotTitle(row.title));
                     const active = lot?.id === row.id;
                     return <UnstyledButton key={String(row.id)} onClick={() => pick(row.id)} py={12} style={{ borderTop: '1px solid var(--line)', opacity: active ? 1 : 0.62, transition: 'opacity .2s' }}>
-                      <Group wrap="nowrap" gap="md">{art ? <Image src={art.url} alt="" w={52} h={52} /> : <Box w={52} h={52} bg="var(--paper-deep)" />}
-                        <div style={{ minWidth: 0 }}><Text fz="sm" lineClamp={1} c={active ? 'gold.3' : undefined}>{displayLotTitle(row.title)}</Text><Text fz="xs" c="dark.2">{lotState(row, chainTime)} · {isPhysicalLot(row.title) ? 'physical' : 'digital'}</Text></div></Group>
+                      <Group wrap="nowrap" gap="md"><LotThumb lot={row} />
+                        <div style={{ minWidth: 0 }}><Text fz="sm" lineClamp={1} c={active ? 'gold.3' : undefined}>{displayLotTitle(row.title)}</Text><Text fz="xs" c="dark.2">{lotState(row, chainTime)}</Text></div></Group>
                     </UnstyledButton>;
                   })}</Stack>
                   : <Stack gap="sm"><Text c="dark.2" fz="sm">Nothing is listed yet.</Text><Anchor component="button" onClick={() => setView('seller')} className="link-quiet" fz="sm" ta="left">List the first item</Anchor></Stack>}
@@ -198,13 +193,14 @@ export default function MarketApp() {
               <Grid.Col span={{ base: 12, md: 8, lg: 9 }}>
                 {lots === null ? <Skeleton h={460} /> : !lot ? null : <Grid gutter={{ base: 32, md: 56 }}>
                   <Grid.Col span={{ base: 12, lg: 6 }}>
-                    {artwork ? <Image src={artwork.url} alt={displayLotTitle(lot.title)} className="lot-image" /> : <Box className="lot-image" bg="var(--paper-deep)"><Stack h="100%" justify="center" align="center"><Text c="dark.2" fz="sm">Token #{String(lot.tokenId)}</Text></Stack></Box>}
-                    {artwork && <Text fz="sm" c="dark.2" mt="sm">{artwork.caption}</Text>}
+                    <AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} />
+                    {meta.description && <Text fz="sm" c="dark.1" mt="md" maw={520}>{meta.description}</Text>}
+                    {meta.attributes?.filter((a) => a.value).map((a) => <Text key={a.trait_type} fz="sm" c="dark.2" mt={4}>{a.trait_type}: {a.value}</Text>)}
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, lg: 6 }}>
-                    <Text className="label">Lot {String(lot.id).padStart(3, '0')} · {physicalLot ? 'Physical item with onchain receipt' : 'Digital collectible'}</Text>
+                    <Text className="label">Lot {String(lot.id).padStart(3, '0')} · {assetKindLabel(lot.asset, meta, physicalLot)}</Text>
                     <Title order={2} fz={{ base: 34, md: 44 }} mt={8} style={{ letterSpacing: '-0.02em' }}>{displayLotTitle(lot.title)}</Title>
-                    {artwork && <Text c="dark.2" mt={4}>{artwork.era}</Text>}
+                    <Text c="dark.2" mt={4}>{describeAsset(lot.asset, meta)}{meta.name ? ` · ${meta.name}` : ''}</Text>
 
                     <Grid mt={36} gutter={0} className="rule">
                       <Grid.Col span={6} pt="md"><Text className="label">{lot.closed || currentState.startsWith('Closed') ? 'Winning bid' : 'Current bid'}</Text><Text className="serif tabular" fz={40} lh={1.1}>{lot.high ? `${lot.high}` : '—'}<Text span fz="md" c="dark.2"> pts</Text></Text></Grid.Col>
@@ -213,7 +209,7 @@ export default function MarketApp() {
                     {lot.leader !== zeroAddress && <Group justify="space-between" mt="md" pt="md" className="rule"><Text fz="sm" c="dark.2">{lot.closed ? 'Won by' : 'Leading'}</Text><Bidder value={lot.leader} /></Group>}
 
                     <Stack mt={32} gap="md">
-                      {physicalLot && <Text fz="sm" c="dark.2">The seller ships this item or arranges pickup with the winner. Auction3 settles the receipt only.</Text>}
+                      {physicalLot && <Text fz="sm" c="dark.2">The seller ships this item or arranges pickup with the winner. Auction3 transfers the receipt only.</Text>}
                       {currentState === 'Open' && !account && <Button size="lg" onClick={openSignIn}>Sign in to bid</Button>}
                       {currentState === 'Open' && account && !seller && !operator && !same(account, lot.leader) && <form onSubmit={(event) => { event.preventDefault(); action((write) => write('bidManually', [lot.id, BigInt(amount)])); }}>
                         <Group align="flex-end" gap="sm" wrap="nowrap"><NumberInput label={`Your bid, at least ${minimum} pts`} min={Number(minimum)} allowDecimal={false} value={amount} onChange={(value) => setAmount(String(value))} required size="lg" style={{ flex: 1 }} />
@@ -231,7 +227,7 @@ export default function MarketApp() {
                     <Table fz="sm" verticalSpacing={9} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>
                       {rules.map(([label, value]) => <Table.Tr key={label}><Table.Td c="dark.2">{label}</Table.Td><Table.Td ta="right" className="tabular">{value}</Table.Td></Table.Tr>)}
                     </Table.Tbody></Table>
-                    <Anchor href={`https://sepolia.etherscan.io/token/${lot.collection}?a=${lot.tokenId}`} target="_blank" className="link-quiet" fz="sm" mt="md" display="inline-block">Token #{String(lot.tokenId)} on Etherscan</Anchor>
+                    <Anchor href={assetHref(lot.asset)} target="_blank" className="link-quiet" fz="sm" mt="md" display="inline-block">View the asset on Etherscan</Anchor>
 
                     <Text fz="sm" c="dark.2" mt={48} mb={4}>Bids</Text>
                     {historyError ? <Text fz="sm" c="dark.2">Bid history is unavailable right now.</Text> : !history ? <Skeleton h={80} /> : history.length
@@ -241,10 +237,9 @@ export default function MarketApp() {
                 </Grid>}
               </Grid.Col>
             </Grid>
-            <Box mt={120} pt={64} className="rule"><Cabinet /></Box>
           </Tabs.Panel>
 
-          <Tabs.Panel value="seller"><SellerStudio initialItem={prefill} account={account} configured={configured} busy={busy} onConnect={openSignIn} onList={list} ownLots={ownLots} onPick={pick} /></Tabs.Panel>
+          <Tabs.Panel value="seller"><SellerStudio initialItem={prefill} account={account} configured={configured} busy={busy} onConnect={openSignIn} onList={list} ownLots={ownLots} onPick={pick} reader={reader} run={action} /></Tabs.Panel>
           <Tabs.Panel value="formats"><Formats /></Tabs.Panel>
           <Tabs.Panel value="agents"><Stack gap={96}><AgentDesk lots={lots ?? []} now={chainTime} /><GovernancePanel wallet={account} /></Stack></Tabs.Panel>
         </Tabs>
