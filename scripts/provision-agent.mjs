@@ -16,7 +16,7 @@ import {
 } from '@bloxchain/sdk';
 import { GuardConfigActionType } from '@bloxchain/sdk';
 import { RoleConfigActionType } from '@bloxchain/sdk';
-import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, http, keccak256, parseEther, toBytes, toFunctionSelector } from 'viem';
+import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, http, keccak256, parseAbi, parseEther, toBytes, toFunctionSelector } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { auctionAbi } from '../lib/auction.js';
@@ -31,6 +31,10 @@ const deployer = privateKeyToAccount(env.DEPLOYER_PRIVATE_KEY);
 const owner = privateKeyToAccount(env.BLOX_OWNER_PRIVATE_KEY);
 const recovery = privateKeyToAccount(env.BLOX_RECOVERY_PRIVATE_KEY);
 const agent = privateKeyToAccount(env.AGENT_PRIVATE_KEY);
+// Inner budgets are signed into each meta-tx. Glamsterdam reprices storage writes, so they are generous; unused gas is not charged.
+const CONFIG_GAS = BigInt(env.CONFIG_INNER_GAS ?? 12_000_000);
+const MANDATE_GAS = BigInt(env.MANDATE_INNER_GAS ?? 1_500_000);
+const OUTER_GAS = 4_000_000n;
 const wallet = (account) => createWalletClient({ chain: sepolia, transport, account });
 const network = resolveOfficialNetwork(official, sepolia.id);
 const defs = { guard: network.contracts.GuardControllerDefinitions.address, rbac: network.contracts.RuntimeRBACDefinitions.address };
@@ -74,9 +78,13 @@ const index = BigInt(env.BLOX_INDEX ?? '0');
 const account = await factory.predictClone({ deployer: owner.address, initialOwner: owner.address, index });
 if ((await reader.getCode({ address: account }))?.length > 2) console.log(`  exists at ${account}`);
 else {
-  const tx = await factory.cloneBloxDeterministic({ initialOwner: owner.address, broadcaster: deployer.address, recovery: recovery.address, timeLockPeriodSec: 86_400n, index }, { from: owner.address });
-  await reader.waitForTransactionReceipt({ hash: tx.hash });
-  console.log(`  minted ${account} ✓ ${tx.hash}`);
+  // Sent directly: public RPCs cap eth_call near 50M gas, so the SDK's dry run of a ~77M-gas mint always fails.
+  const data = encodeFunctionData({ abi: parseAbi(['function cloneBloxDeterministic(address,address,address,uint256,uint256,bytes32) returns (address)']), functionName: 'cloneBloxDeterministic',
+    args: [owner.address, deployer.address, recovery.address, 86_400n, index, `0x${'0'.repeat(64)}`] });
+  const hash = await wallet(owner).sendTransaction({ account: owner, to: factoryAddress, data, gas: mintGas });
+  const receipt = await reader.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success' || (await reader.getCode({ address: account }))?.length <= 2) throw new Error(`Mint failed: ${hash} (gas used ${receipt.gasUsed})`);
+  console.log(`  minted ${account} ✓ ${hash} (gas used ${receipt.gasUsed})`);
 }
 state.account = account; save();
 
@@ -103,9 +111,9 @@ async function configBatch(kind, actions) {
   const guard = kind === 'guard';
   const params = guard ? guardConfigBatchExecutionParams(reader, defs.guard, actions) : roleConfigBatchExecutionParams(reader, defs.rbac, actions);
   const metaParams = await asOwner.createMetaTxParams(account, guard ? G.GUARD_CONFIG_BATCH_META_SELECTOR : R.ROLE_CONFIG_BATCH_META_SELECTOR, TxAction.SIGN_META_REQUEST_AND_APPROVE, 3600n, 0n, owner.address);
-  const unsigned = await asOwner.generateUnsignedMetaTransactionForNew(owner.address, account, 0n, 2_000_000n, guard ? GO.CONTROLLER_CONFIG_BATCH : RO.ROLE_CONFIG_BATCH, guard ? G.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR : R.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR, params, metaParams);
+  const unsigned = await asOwner.generateUnsignedMetaTransactionForNew(owner.address, account, 0n, CONFIG_GAS, guard ? GO.CONTROLLER_CONFIG_BATCH : RO.ROLE_CONFIG_BATCH, guard ? G.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR : R.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR, params, metaParams);
   const signed = await ownerSigner.signMetaTransactionWithWallet(unsigned);
-  const tx = guard ? await asBroadcaster.guardConfigBatchRequestAndApprove(signed, { from: deployer.address }) : await rbacAsBroadcaster.roleConfigBatchRequestAndApprove(signed, { from: deployer.address });
+  const tx = guard ? await asBroadcaster.guardConfigBatchRequestAndApprove(signed, { from: deployer.address, gas: CONFIG_GAS + OUTER_GAS }) : await rbacAsBroadcaster.roleConfigBatchRequestAndApprove(signed, { from: deployer.address, gas: CONFIG_GAS + OUTER_GAS });
   await assertCompleted(tx, `${kind} batch`);
 }
 
@@ -182,10 +190,15 @@ if (lotId > 0n) {
   else {
     const calldata = encodeFunctionData({ abi: auctionAbi, functionName: 'setMandate', args: [lotId, cap, expiry] });
     const metaParams = await asOwner.createMetaTxParams(account, G.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, TxAction.SIGN_META_REQUEST_AND_APPROVE, 3600n, 0n, owner.address);
-    const unsigned = await asOwner.generateUnsignedMetaTransactionForNew(owner.address, auction, 0n, 200_000n, keccak256(toBytes(MANDATE.name)), mandateSelector, `0x${calldata.slice(10)}`, metaParams);
+    const unsigned = await asOwner.generateUnsignedMetaTransactionForNew(owner.address, auction, 0n, MANDATE_GAS, keccak256(toBytes(MANDATE.name)), mandateSelector, `0x${calldata.slice(10)}`, metaParams);
     const signed = await ownerSigner.signMetaTransactionWithWallet(unsigned);
-    await assertCompleted(await asBroadcaster.requestAndApproveExecution(signed, { from: deployer.address }), 'setMandate');
-    const [savedCap] = await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'mandates', args: [lotId, account] });
+    await assertCompleted(await asBroadcaster.requestAndApproveExecution(signed, { from: deployer.address, gas: MANDATE_GAS + OUTER_GAS }), 'setMandate');
+    // Public RPCs load-balance across nodes; a read right after the receipt can come from one a block behind.
+    let savedCap = 0n;
+    for (let attempt = 0; attempt < 6 && savedCap !== cap; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 3000));
+      [savedCap] = await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'mandates', args: [lotId, account] });
+    }
     if (savedCap !== cap) throw new Error('Mandate not recorded');
   }
 }
