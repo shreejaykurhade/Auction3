@@ -132,6 +132,9 @@ if (!roles.includes(agentRole)) roleActions.push({ actionType: RoleConfigActionT
 const agentWallets = roles.includes(agentRole) ? await asOwner.getAuthorizedWallets(agentRole, owner.address) : [];
 if (!agentWallets.map((w) => w.toLowerCase()).includes(agent.address.toLowerCase())) roleActions.push({ actionType: RoleConfigActionType.ADD_WALLET, data: encodeAddWallet(reader, defs.rbac, agentRole, agent.address) });
 if (!roles.includes(agentRole) || !await held(agentRole, bidSelector)) roleActions.push(grant(agentRole, bidSelector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
+// EngineBlox checks the signer on the handler too (requestAndApproveExecution), not only on placeBid.
+const handlerSelector = G.REQUEST_AND_APPROVE_EXECUTION_SELECTOR;
+if (!roles.includes(agentRole) || !await held(agentRole, handlerSelector)) roleActions.push(grant(agentRole, handlerSelector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
 if (!await held(EngineBlox.OWNER_ROLE, mandateSelector)) roleActions.push(grant(EngineBlox.OWNER_ROLE, mandateSelector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
 for (const selector of [bidSelector, mandateSelector]) if (!await held(EngineBlox.BROADCASTER_ROLE, selector)) roleActions.push(grant(EngineBlox.BROADCASTER_ROLE, selector, [TxAction.EXECUTE_META_REQUEST_AND_APPROVE]));
 if (roleActions.length) await configBatch('role', roleActions); else console.log('  already configured');
@@ -146,7 +149,8 @@ for (const [selector, signer] of [[bidSelector, agentRole], [mandateSelector, En
   console.log(formatFlowReadiness(readiness));
   if (!readiness.open) throw new Error('Flow not open');
 }
-
+if (!await held(agentRole, handlerSelector)) throw new Error('The agent role cannot sign requestAndApproveExecution');
+console.log('  agent role may sign requestAndApproveExecution ✓');
 
 // 6. Optional: a fresh Cabinet collection and an open lot for the agent to bid on.
 if (process.argv.includes('--list-lot')) {
