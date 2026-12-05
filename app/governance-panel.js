@@ -1,12 +1,15 @@
 'use client';
 
+import { Anchor, Button, CopyButton, Grid, Group, Skeleton, Stack, Table, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { zeroAddress } from 'viem';
-import { governedAccount, governanceUrl, readGovernance } from '../lib/governance';
+import { governanceUrl, governedAccount, readGovernance } from '../lib/governance';
 
 function Address({ value, wallet }) {
-  if (!value || value.toLowerCase() === zeroAddress) return <span>Unassigned</span>;
-  return <><a className="chain-address" href={`https://sepolia.etherscan.io/address/${value}`} target="_blank" rel="noreferrer">{value}</a>{wallet?.toLowerCase() === value.toLowerCase() && <span className="wallet-match">Connected wallet</span>}</>;
+  if (!value || value.toLowerCase() === zeroAddress) return <Text fz="sm" c="dark.2">Unassigned</Text>;
+  return <Group gap={10} wrap="nowrap" justify="flex-end"><Anchor className="chain-address" c="dark.0" href={`https://sepolia.etherscan.io/address/${value}`} target="_blank">{value.slice(0, 10)}…{value.slice(-6)}</Anchor>
+    <CopyButton value={value}>{({ copied, copy }) => <UnstyledButton fz="xs" c={copied ? 'sage.4' : 'dark.2'} onClick={copy}>{copied ? 'Copied' : 'Copy'}</UnstyledButton>}</CopyButton>
+    {wallet?.toLowerCase() === value.toLowerCase() && <Text fz="xs" c="gold.4">you</Text>}</Group>;
 }
 
 export default function GovernancePanel({ wallet }) {
@@ -16,25 +19,31 @@ export default function GovernancePanel({ wallet }) {
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let ignore = false;
-    readGovernance().then((result) => { if (!ignore) setRecord(result); }).catch(() => {
-      if (!ignore) setError('Sepolia account data could not be loaded. Try refreshing.');
-    }).finally(() => { if (!ignore) setLoading(false); });
+    readGovernance().then((result) => { if (!ignore) { setRecord(result); setError(''); } }).catch(() => { if (!ignore) setError('Couldn’t read the account from Sepolia. Try again.'); }).finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
   }, [refresh]);
+  const rows = record ? [
+    ['Account', governedAccount, 'The Bloxchain account the agent bids from.'],
+    ['Owner', record.owner, 'Sets permissions and signs mandates.'],
+    ...record.broadcasters.map((value) => ['Broadcaster', value, 'Submits signed requests and pays gas.']),
+    ['Recovery', record.recovery, 'Can recover the account if keys are lost.'],
+  ] : [];
 
-  return <section id="governance" className="panel governance" aria-labelledby="governance-heading">
-    <div className="governance-header"><div><h2 id="governance-heading">Governed account</h2><Address value={governedAccount} wallet={wallet} /></div><button disabled={loading} onClick={() => { setLoading(true); setError(''); setRefresh(refresh + 1); }}>Refresh</button></div>
-    {error && <p role="status">{error}</p>}
-    {!record && loading && <p role="status">Reading account roles from Sepolia…</p>}
-    {record && <>
-      <dl className="role-grid">
-        <div><dt>Main account</dt><dd><Address value={record.owner} wallet={wallet} /><p>Owns the governed account and configures permissions.</p></dd></div>
-        <div><dt>{record.broadcasters.length > 1 ? 'Broadcasters' : 'Broadcaster'}</dt><dd>{record.broadcasters.length ? record.broadcasters.map((value) => <div key={value}><Address value={value} wallet={wallet} /></div>) : 'Unassigned'}<p>Submits authorized operations and pays network gas.</p></dd></div>
-        <div><dt>Backup account</dt><dd><Address value={record.recovery} wallet={wallet} /><p>Holds the recovery role.</p></dd></div>
-        <div><dt>Direct approval timelock</dt><dd>{record.timelock % 86400n === 0n ? `${record.timelock / 86400n} ${record.timelock === 86400n ? 'day' : 'days'}` : `${record.timelock} seconds`}</dd></div>
-      </dl>
-      <p className="muted">Snapshot at Sepolia block {String(record.blockNumber)}{error ? ' · last successful read' : ''}</p>
-    </>}
-    <a className="manage-governance" href={governanceUrl} target="_blank" rel="noreferrer">Manage roles and admin operations in Bloxchain</a>
-  </section>;
+  return <Grid gutter={{ base: 40, md: 80 }} pt={64} className="rule">
+    <Grid.Col span={{ base: 12, md: 5 }}>
+      <Text className="serif" fz={32} lh={1.1}>The agent’s account</Text>
+      <Text c="dark.1" mt="md">A Bloxchain BasicAccount. Each role is held by a separate key, and changes made outside a signed request have to wait out a timelock.</Text>
+      <Group mt="xl" gap="xl"><Button variant="outline" color="gray" c="dark.0" loading={loading} onClick={() => { setLoading(true); setRefresh(refresh + 1); }}>Refresh</Button><Anchor href={governanceUrl} target="_blank" className="link-quiet" fz="sm">Manage in Bloxchain</Anchor></Group>
+    </Grid.Col>
+    <Grid.Col span={{ base: 12, md: 7 }}>
+      {error && <Text c="red.4" fz="sm" mb="md">{error}</Text>}
+      {!record && loading ? <Stack>{[1, 2, 3, 4].map((n) => <Skeleton key={n} h={44} />)}</Stack> : record && <>
+        <Table fz="sm" verticalSpacing={14} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0, verticalAlign: 'top' } }}><Table.Tbody>
+          {rows.map(([label, value, text]) => <Table.Tr key={`${label}-${value}`}><Table.Td><Text fz="sm">{label}</Text><Text fz="xs" c="dark.2">{text}</Text></Table.Td><Table.Td><Address value={value} wallet={wallet} /></Table.Td></Table.Tr>)}
+          <Table.Tr><Table.Td><Text fz="sm">Timelock</Text></Table.Td><Table.Td ta="right">{record.timelock % 86400n === 0n ? `${record.timelock / 86400n} ${record.timelock === 86400n ? 'day' : 'days'}` : `${record.timelock} seconds`}</Table.Td></Table.Tr>
+        </Table.Tbody></Table>
+        <Text fz="xs" c="dark.3" mt="sm">Read at Sepolia block {String(record.blockNumber)}</Text>
+      </>}
+    </Grid.Col>
+  </Grid>;
 }

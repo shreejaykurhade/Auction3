@@ -1,9 +1,12 @@
 'use client';
 
+import { Anchor, Box, Button, Container, Grid, Stack, Text, Title } from '@mantine/core';
+import Link from 'next/link';
 import { useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http, parseAbi } from 'viem';
 import { sepolia } from 'viem/chains';
 import Cabinet from '../cabinet';
+import { SiteFooter, SiteHeader } from '../ui/chrome';
 
 const ownerAbi = parseAbi(['function ownerOf(uint256) view returns (address)', 'function tokenURI(uint256) view returns (string)']);
 
@@ -44,12 +47,24 @@ export default function MintPass() {
     } catch (error) { setStatus(error.shortMessage ?? error.message); }
     finally { setBusy(false); }
   }
-  const market = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim() ? '' : 'https://auction3.vercel.app';
-  return <main><header><a href="/" className="brand">Auction<span>3</span></a><span>Sepolia</span></header><section className="panel governance">
-    <h2>Mint the Cabinet of Curiosities</h2><p>Mint 10 digital fossils and antiques to your signing wallet in one ERC‑721 deployment. Each is independently listable. The transaction sends 0 ETH and costs network gas.</p>
-    <button className="primary" disabled={busy || Boolean(hash)} onClick={mint}>Mint with MetaMask</button>
-    {status && <p role="status">{status}</p>}
-    {hash && <a className="chain-address" href={`https://sepolia.etherscan.io/tx/${hash}`}>View Sepolia transaction</a>}
-    {address && <ol>{items.map(({ id, title }) => <li key={id}><a className="manage-governance" href={`${market}/?collection=${address}&token=${id}&title=${encodeURIComponent(title)}`}>List {title}</a></li>)}</ol>}
-  </section><Cabinet showMintLink={false} /></main>;
+  return <>
+    <SiteHeader />
+    <Container size="xl" component="main" pt={{ base: 48, md: 88 }} pb={96}>
+      <Grid gutter={{ base: 40, md: 80 }} mb={96}>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <Title order={1}>Mint the Cabinet</Title>
+          <Text fz={{ base: 'lg', md: 20 }} c="dark.1" mt={28} maw={560} lh={1.5}>Ten pieces, five fossils and five antiques, minted to your wallet in one transaction. Each one is its own ERC-721 token and can be listed on its own. The transaction sends 0 ETH; you pay Sepolia gas.</Text>
+          <Button size="lg" px={32} mt={40} loading={busy} disabled={Boolean(hash)} onClick={mint}>Mint to my wallet</Button>
+          {status && <Text role="status" c="dark.1" mt="lg">{status}</Text>}
+          {hash && <Anchor href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" className="link-quiet" fz="sm" mt="sm" display="inline-block">View the transaction</Anchor>}
+        </Grid.Col>
+        {address && <Grid.Col span={{ base: 12, md: 5 }}>
+          <Text fz="sm" c="dark.2" mb="sm">List a piece</Text>
+          <Stack gap={0}>{items.map(({ id, title }) => <Anchor key={id} component={Link} href={`/market?view=seller&collection=${address}&token=${id}&title=${encodeURIComponent(title)}`} underline="never" c="dark.0" py="sm" className="rule"><Text className="serif" fz={20}>{title}<Text span c="gold.4"> →</Text></Text></Anchor>)}</Stack>
+        </Grid.Col>}
+      </Grid>
+      <Box className="rule" pt={64}><Cabinet showMintLink={false} /></Box>
+    </Container>
+    <SiteFooter />
+  </>;
 }

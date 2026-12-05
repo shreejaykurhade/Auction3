@@ -1,20 +1,23 @@
 'use client';
 
+import { Group, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useState } from 'react';
 
 const markets = [
-  { id: 'football', category: 'Football', title: 'Who will win the next Real Madrid vs. Barcelona match?', options: ['Real Madrid', 'Barcelona', 'Draw'] },
-  { id: 'politics', category: 'US elections', title: 'Will Donald Trump win the next U.S. presidential election?', options: ['Yes', 'No'] },
+  { id: 'football', category: 'Football', title: 'Who wins the next Real Madrid v Barcelona match?', options: ['Real Madrid', 'Barcelona', 'Draw'] },
+  { id: 'politics', category: 'US politics', title: 'Will Donald Trump win the next US presidential election?', options: ['Yes', 'No'] },
 ];
 
 export default function Picks() {
   const [picks, setPicks] = useState({});
-  return <section className="cabinet pick-section" id="picks" aria-labelledby="picks-title">
-    <div className="cabinet-heading"><div><p className="eyebrow">PREDICTION PREVIEW</p><h2 id="picks-title">Make your pick</h2><p>Try a prediction. Picks stay on this page and carry no stake or payout.</p></div></div>
-    <div className="prediction-grid">{markets.map(({ id, category, title, options }) => <article className={`prediction-card prediction-${id}`} key={id}>
-      <p className="eyebrow">{category}</p><h3>{title}</h3>
-      <div className="pick-options" role="group" aria-label={title}>{options.map((option) => <button key={option} type="button" aria-pressed={picks[id] === option} onClick={() => setPicks({ ...picks, [id]: option })}>{option}</button>)}</div>
-      {picks[id] && <p className="pick-result" role="status">Your pick: <strong>{picks[id]}</strong></p>}
-    </article>)}</div>
+  return <section aria-labelledby="picks-title">
+    <Text className="serif" fz={34} id="picks-title">Outside the room</Text>
+    <Text c="dark.2" mb="xl">Two practice questions. Your picks stay on this page.</Text>
+    <SimpleGrid cols={{ base: 1, md: 2 }} spacing={48}>
+      {markets.map(({ id, category, title, options }) => <Stack key={id} gap="md" pt="lg" className="rule">
+        <Text fz="sm" c="dark.2">{category}</Text><Text className="serif" fz={24} lh={1.2}>{title}</Text>
+        <Stack gap={0}>{options.map((option) => <UnstyledButton key={option} onClick={() => setPicks({ ...picks, [id]: option })} py="sm" className="rule" aria-pressed={picks[id] === option}><Group justify="space-between"><Text c={picks[id] === option ? 'gold.3' : undefined}>{option}</Text>{picks[id] === option && <Text fz="sm" c="gold.3">Your pick</Text>}</Group></UnstyledButton>)}</Stack>
+      </Stack>)}
+    </SimpleGrid>
   </section>;
 }

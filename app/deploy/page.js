@@ -1,13 +1,15 @@
 'use client';
 
+import { Anchor, Button, Code, Container, Grid, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http } from 'viem';
 import { sepolia } from 'viem/chains';
 import { governanceUrl } from '../../lib/governance';
+import { SiteFooter, SiteHeader } from '../ui/chrome';
 
 const targets = [
-  { id: 'auction', name: 'Auction3', route: '/api/deployment-bytecode', env: 'NEXT_PUBLIC_AUCTION_ADDRESS', detail: 'Ascending-bid auctions used by the auction floor and seller studio.' },
-  { id: 'formats', name: 'MarketFormats', route: '/api/formats-bytecode', env: 'NEXT_PUBLIC_FORMATS_ADDRESS', detail: 'Dutch, sealed-bid, batch auctions and prediction markets used by the Market formats tab.' },
+  { id: 'auction', name: 'Auction3', route: '/api/deployment-bytecode', env: 'NEXT_PUBLIC_AUCTION_ADDRESS', detail: 'English auctions with a reserve, minimum step and anti-sniping clock. Used by the auction floor and the seller desk.' },
+  { id: 'formats', name: 'MarketFormats', route: '/api/formats-bytecode', env: 'NEXT_PUBLIC_FORMATS_ADDRESS', detail: 'Dutch, sealed-bid and batch auctions, plus prediction picks. Used by the Formats page.' },
 ];
 
 function DeployCard({ target }) {
@@ -41,16 +43,26 @@ function DeployCard({ target }) {
     } finally { setBusy(false); }
   }
 
-  return <section className="panel governance"><h2>Deploy the {target.name} contract</h2><p>{target.detail} Any Sepolia wallet can deploy it. The transaction sends 0 ETH in value. Network gas applies.</p>
-    <button className="primary" disabled={busy || Boolean(hash)} onClick={deploy}>Deploy {target.name} with MetaMask</button>
-    {status && <p role="status">{status}</p>}
-    {hash && <p><a className="chain-address" href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" rel="noreferrer">View deployment transaction</a></p>}
-    {address && <><p>{target.env}</p><code className="chain-address">{address}</code><div><a className="manage-governance" href={governanceUrl}>Open Bloxchain admin operations</a></div></>}
-  </section>;
+  return <Grid gutter={{ base: 24, md: 80 }} py={48} className="rule">
+    <Grid.Col span={{ base: 12, md: 5 }}><Text className="serif" fz={{ base: 30, md: 40 }} lh={1}>{target.name}</Text></Grid.Col>
+    <Grid.Col span={{ base: 12, md: 7 }}><Stack gap="md" align="flex-start">
+      <Text c="dark.1" maw={560}>{target.detail} Any Sepolia wallet can deploy it. It sends 0 ETH; you pay gas.</Text>
+      <Button loading={busy} disabled={Boolean(hash)} onClick={deploy}>Deploy {target.name}</Button>
+      {status && <Text role="status" fz="sm" c="dark.1">{status}</Text>}
+      {hash && <Anchor href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" rel="noreferrer" className="link-quiet" fz="sm">View the transaction</Anchor>}
+      {address && <><Code block className="chain-address">{`${target.env}=${address}`}</Code><Anchor href={governanceUrl} target="_blank" className="link-quiet" fz="sm">Open Bloxchain admin</Anchor></>}
+    </Stack></Grid.Col>
+  </Grid>;
 }
 
 export default function DeployAuction() {
-  return <main><header><a href="/" className="brand">Auction<span>3</span></a><span className="network">Sepolia</span></header>
-    {targets.map((target) => <DeployCard key={target.id} target={target} />)}
-  </main>;
+  return <>
+    <SiteHeader />
+    <Container size="xl" component="main" pt={{ base: 48, md: 88 }} pb={120}>
+      <Title order={1} mb={28}>Deploy the contracts</Title>
+      <Text fz={{ base: 'lg', md: 20 }} c="dark.1" maw={600} mb={72} lh={1.5}>Run your own copy of Auction3. Deploy each contract from your wallet, then set the address it gives you as an environment variable and redeploy the site.</Text>
+      {targets.map((target) => <DeployCard key={target.id} target={target} />)}
+    </Container>
+    <SiteFooter />
+  </>;
 }
