@@ -15,6 +15,8 @@ if (!isAddress(target ?? '') || !isAddress(account ?? '') || !env.AUCTION_ID || 
 }
 if (!['patient', 'steady', 'competitive'].includes(strategy)) throw new Error('Unknown bidding strategy');
 const id = BigInt(env.AUCTION_ID);
+// Signed into the meta-tx as the bid's own budget; Glamsterdam storage writes cost more than the old 350k allowed.
+const BID_GAS = BigInt(env.BID_INNER_GAS ?? 1_500_000);
 const chain = { chain: sepolia, transport: http(env.SEPOLIA_RPC_URL, { timeout: Number(env.RPC_TIMEOUT_MS ?? 60_000) }) };
 const reader = createPublicClient(chain);
 if (await reader.getChainId() !== sepolia.id) throw new Error('RPC must point to Sepolia');
@@ -46,9 +48,9 @@ async function tick() {
   if (action.amount === undefined) return true;
   const calldata = encodeFunctionData({ abi: auctionAbi, functionName: 'placeBid', args: [id, action.amount] });
   const params = await guard.createMetaTxParams(account, GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, TxAction.SIGN_META_REQUEST_AND_APPROVE, 30n, 0n, agent.address);
-  const unsigned = await guard.generateUnsignedMetaTransactionForNew(agent.address, target, 0n, 350_000n, keccak256(toBytes(env.BID_OPERATION_TYPE ?? 'AUCTION3_BID')), calldata.slice(0, 10), `0x${calldata.slice(10)}`, params);
+  const unsigned = await guard.generateUnsignedMetaTransactionForNew(agent.address, target, 0n, BID_GAS, keccak256(toBytes(env.BID_OPERATION_TYPE ?? 'AUCTION3_BID')), calldata.slice(0, 10), `0x${calldata.slice(10)}`, params);
   const signed = await signer.signMetaTransactionWithWallet(unsigned);
-  const transaction = await guard.requestAndApproveExecution(signed, { from: broadcaster.address });
+  const transaction = await guard.requestAndApproveExecution(signed, { from: broadcaster.address, gas: BID_GAS + 4_000_000n });
   const receipt = await reader.waitForTransactionReceipt({ hash: transaction.hash });
   const outcomes = readInnerOutcomes(receipt);
   if (receipt.status !== 'success' || !outcomes.some((o) => o.statusName === 'COMPLETED')) throw new Error(`Governed bid did not complete: ${transaction.hash} (${outcomes.map((o) => o.statusName).join(',') || 'no inner record'})`);
