@@ -15,7 +15,7 @@ if (!isAddress(target ?? '') || !isAddress(account ?? '') || !env.AUCTION_ID || 
 }
 if (!['patient', 'steady', 'competitive'].includes(strategy)) throw new Error('Unknown bidding strategy');
 const id = BigInt(env.AUCTION_ID);
-const chain = { chain: sepolia, transport: http(env.SEPOLIA_RPC_URL) };
+const chain = { chain: sepolia, transport: http(env.SEPOLIA_RPC_URL, { timeout: Number(env.RPC_TIMEOUT_MS ?? 60_000) }) };
 const reader = createPublicClient(chain);
 if (await reader.getChainId() !== sepolia.id) throw new Error('RPC must point to Sepolia');
 const agent = privateKeyToAccount(env.AGENT_PRIVATE_KEY);

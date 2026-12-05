@@ -18,7 +18,7 @@ if (!contract || !isAddress(contract)) throw new Error('Set NEXT_PUBLIC_FORMATS_
 if (!key || !rpc) throw new Error('Set FORMAT_AGENT_PRIVATE_KEY and SEPOLIA_RPC_URL');
 const chainId = Number(process.env.FORMATS_CHAIN_ID ?? sepolia.id);
 const network = chainId === sepolia.id ? sepolia : defineChain({ id: chainId, name: 'Local EVM', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpc] } } });
-const transport = http(rpc);
+const transport = http(rpc, { timeout: Number(process.env.RPC_TIMEOUT_MS ?? 60_000) });
 const reader = createPublicClient({ chain: network, transport });
 const account = privateKeyToAccount(key);
 const wallet = createWalletClient({ chain: network, transport, account });
