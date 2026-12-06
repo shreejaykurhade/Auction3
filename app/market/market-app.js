@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http, isAddress, parseAbi, zeroAddress } from 'viem';
 import { sepolia } from 'viem/chains';
 import { auctionAbi, displayLotTitle, isPhysicalLot, physicalLotPrefix } from '../../lib/auction';
-import { governedAccount } from '../../lib/governance';
+import { agentLabel } from '../../lib/governance';
 import AgentDesk from '../agent-desk';
 import Formats from '../formats';
 import GovernancePanel from '../governance-panel';
@@ -50,8 +50,8 @@ function LotThumb({ lot }) {
 }
 
 function Bidder({ value }) {
-  const agent = same(value, governedAccount);
-  return <Text fz="sm"><span className="chain-address">{short(value)}</span>{agent && <Text span c="gold.4" fz="sm"> · agent</Text>}</Text>;
+  const agent = agentLabel(value);
+  return <Text fz="sm"><span className="chain-address">{short(value)}</span>{agent && <Text span c="gold.4" fz="sm"> · {agent.toLowerCase()}</Text>}</Text>;
 }
 
 export default function MarketApp() {
