@@ -1,4 +1,4 @@
-import { agentSetup, MAX_BUDGET, setBudget, STRATEGIES, tick } from '../../../../lib/agent-runner.mjs';
+import { agentSetup, MAX_BUDGET, pickAccount, setBudget, STRATEGIES, tick } from '../../../../lib/agent-runner.mjs';
 import { serial } from '../../../../lib/serial.mjs';
 import { toJson } from '../../../../lib/json';
 
@@ -14,7 +14,7 @@ const fail = (status, reason) => reply({ ok: false, reason }, status);
 export async function GET() {
   const setup = agentSetup();
   if (!setup.ready) return reply({ ok: true, ready: false, reason: setup.reason });
-  return reply({ ok: true, ready: true, account: setup.account, ownerOnServer: Boolean(setup.ownerWallet) });
+  return reply({ ok: true, ready: true, account: setup.account, accounts: setup.accounts, ownerOnServer: Boolean(setup.ownerWallet) });
 }
 
 /**
@@ -30,15 +30,17 @@ export async function POST(request) {
   const lot = /^\d{1,20}$/.test(String(body.lot ?? '')) ? BigInt(body.lot) : 0n;
   const strategy = STRATEGIES.includes(body.strategy) ? body.strategy : 'steady';
   if (lot < 1n) return fail(400, 'Choose a lot.');
+  let account;
+  try { account = pickAccount(setup, body.account); } catch (error) { return fail(400, error.message); }
   try {
     if (body.action === 'budget') {
       const cap = /^\d{1,12}$/.test(String(body.cap ?? '')) ? BigInt(body.cap) : -1n;
       if (cap < 0n || cap > MAX_BUDGET) return fail(400, `The budget must be between 0 and ${MAX_BUDGET} points.`);
-      const budget = await serial(() => setBudget(setup, lot, cap));
-      const step = cap === 0n ? null : await serial(() => tick(setup, lot, strategy, { origin }));
+      const budget = await serial(() => setBudget(setup, lot, cap, account));
+      const step = cap === 0n ? null : await serial(() => tick(setup, lot, strategy, { origin, account }));
       return reply({ ok: true, budget, step });
     }
-    if (body.action === 'tick') return reply({ ok: true, step: await serial(() => tick(setup, lot, strategy, { origin })) });
+    if (body.action === 'tick') return reply({ ok: true, step: await serial(() => tick(setup, lot, strategy, { origin, account })) });
     return fail(400, 'Unknown action.');
   } catch (error) {
     return fail(502, error.shortMessage ?? error.message ?? 'The agent failed.');
