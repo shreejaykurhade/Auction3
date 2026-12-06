@@ -33,7 +33,7 @@ Set a budget, go to sleep, and wake up as the highest bidder.</p>
 
 ## 🌙 The story
 
-Maya collects fossils. Tonight an amber insect inclusion is up for auction, and **it closes at 3 a.m.**
+Maya rides. Tonight a steel road bike is up for auction, and **it closes at 3 a.m.**
 
 She has two bad choices: **stay up all night refreshing the page**, or **hand her wallet to an AI agent.** Give an agent your keys and it can do anything: overbid, drain the wallet, buy the wrong thing.
 
@@ -212,7 +212,7 @@ Use Node.js 22 (it also runs on 25) and `npm ci`.
    set -a; . ./.env.local; set +a
    SEED_PRIVATE_KEY=$DEPLOYER_PRIVATE_KEY LOCAL_RPC=$SEPOLIA_RPC_URL SEED_HOURS=12 node scripts/seed-local.mjs
    ```
-3. Mint and configure the Bloxchain account, list a Cabinet lot and sign a 25-pt mandate. Set `BLOXCHAIN_ACCOUNT`, `NEXT_PUBLIC_BLOXCHAIN_ACCOUNT` and `AUCTION_ID` from the output. The script is idempotent, so re-run it after any RPC hiccup.
+3. Mint and configure the Bloxchain account, list a catalogue lot and sign a 25-pt mandate. Set `BLOXCHAIN_ACCOUNT`, `NEXT_PUBLIC_BLOXCHAIN_ACCOUNT` and `AUCTION_ID` from the output. The script is idempotent, so re-run it after any RPC hiccup.
    ```
    CONFIG_INNER_GAS=40000000 LOT_SECONDS=43200 AGENT_CAP=25 node --env-file=.env.local scripts/provision-agent.mjs --list-lot --formats
    ```
@@ -259,9 +259,25 @@ Run a local chain with Sepolia's chain id on port 18546 (e.g. a Hardhat node wit
 - The format agent's points cap is enforced in code; Bloxchain limits which functions it may call and on which contract. The English-auction cap is enforced by Auction3 itself.
 - The ERC-8004 `agentWallet` stays the owner's address: the Bloxchain account can't produce the ERC-1271 signature that changing it requires, so the account is recorded in metadata instead.
 
-## 🎨 Cabinet artwork
+## 📸 The catalogue
 
-The 10 illustrations in `public/cabinet/` follow the collection's token IDs. They are generated catalogue artwork, not photographs of items for sale. Prompt template (built-in ImageGen): "Product-mockup, square museum catalogue image of [subject]. Playful premium auction editorial, one centered object with padding, studio photography, directional soft shadow, solid pale [lavender, mint, or peach] backdrop, no captions, no watermark."
+Ten everyday lots, listed live on Sepolia by [scripts/list-catalogue.mjs](scripts/list-catalogue.mjs): a road bike, an e-scooter, a Canon AE-1, a Stratocaster, a mechanical keyboard, a Raspberry Pi 5 agent node, a ThinkPad, market-making bot source code, an agent README pack, and one ammonite fossil. Physical items sell as an **ItemReceipts** token that stores the photo, condition and delivery terms onchain. Software sells as a license token.
+
+All photos are real, freely licensed images from Wikimedia Commons:
+
+| Item | Photo | License |
+|---|---|---|
+| Steel Road Bike, 56 cm | [Glory Cycles](https://commons.wikimedia.org/wiki/File:Guerciotti_with_Rolf_Elan_Wheelset.jpg) | CC BY 2.0 |
+| Xiaomi M365 Electric Scooter | [Baldesteinemanuel326](https://commons.wikimedia.org/wiki/File:Xiaomi_M365.jpg) | CC BY-SA 4.0 |
+| Canon AE-1 Film Camera, 50mm f/1.8 | [Cburnett](https://commons.wikimedia.org/wiki/File:Canon_AE-1_front_with_50mm_lens.jpg) | CC BY-SA 3.0 |
+| Fender Stratocaster Deluxe Player | [Stratocaster27](https://commons.wikimedia.org/wiki/File:Fender_Stratocaster_Deluxe_Player_Series.JPG) | CC BY-SA 4.0 |
+| Mechanical Keyboard, Hot-Swap | [Anirban Saha](https://commons.wikimedia.org/wiki/File:Beautiful_Mechanical_Keyboard.jpg) | CC BY-SA 4.0 |
+| Raspberry Pi 5 Agent Node, 8 GB | [SimonWaldherr](https://commons.wikimedia.org/wiki/File:Raspberry_Pi_5_with_active_cooler.jpg) | CC BY 4.0 |
+| ThinkPad X1 Carbon, Gen 5 | [Tinh tế Photo](https://commons.wikimedia.org/wiki/File:ThinkPad_X1_Carbon_gen5_(34993431802).jpg) | CC0 |
+| Market-Making Bot: Source Code and License | [Markus Spiske](https://commons.wikimedia.org/wiki/File:Code_on_computer_monitor_(Unsplash).jpg) | CC0 |
+| Agent README Pack: 12 AGENTS.md Files | [Giovanny Alfredo Garciliano Diaz](https://commons.wikimedia.org/wiki/File:Markdown_Syntax_in_gedit.png) | CC0 |
+| Ammonite Fossil, Polished | [Linas Juozėnas](https://commons.wikimedia.org/wiki/File:Ammonite-fossil-25-45mm.jpg) | CC BY-SA 4.0 |
+
 
 ---
 
