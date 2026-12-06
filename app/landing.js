@@ -62,11 +62,12 @@ function LiveLot({ lot }) {
 
 function LotTile({ piece, caption }) {
   return <Stack gap={14}>
-    <Box className="zoom" bg="#1a1917"><Image src={piece.image} alt={piece.title} className="lot-image" /></Box>
+    <Box className="zoom" bg="#1a1917"><Image src={piece.image} alt={piece.title} className="lot-image" loading="lazy" /></Box>
     <div>
-      <Text className="label">Lot {String(piece.id).padStart(3, '0')}</Text>
+      <Text className="label">{piece.category}</Text>
       <Text className="serif" fz={20} lh={1.25} mt={4}>{piece.title}</Text>
-      <Text fz="sm" c="dark.2" mt={2}>{caption ?? piece.era}</Text>
+      <Text fz="sm" c="dark.2" mt={2}>{caption ?? piece.detail}</Text>
+      <Anchor href={piece.source} target="_blank" className="link-quiet" fz={11} c="dark.3">{piece.credit}</Anchor>
     </div>
   </Stack>;
 }
@@ -140,9 +141,9 @@ export default function Landing() {
             <Grid.Col span={{ base: 12, md: 6 }}>
               <Box p={{ base: 24, md: 40 }} bg="#efe9dc" c="#141312" style={{ boxShadow: '0 40px 80px -40px rgba(0,0,0,.8)' }}>
                 <Group justify="space-between" align="flex-start"><Text className="serif" fz={28} lh={1}>Mandate</Text><Text ff="monospace" fz="xs" c="#6b655b">No. 0428</Text></Group>
-                <Text fz="sm" c="#6b655b" mt={6}>For lot 0428, Celestial Brass Astrolabe</Text>
+                <Text fz="sm" c="#6b655b" mt={6}>For lot 0428, Steel Road Bike, 56 cm</Text>
                 <Table mt={24} fz="sm" verticalSpacing={10} styles={{ td: { borderColor: '#d8d0bf' } }}><Table.Tbody>
-                  {[['Highest bid', '25 points'], ['Expires', '6 Dec 2026, 18:00 UTC'], ['May call', 'placeBid on Auction3'], ['Paid in', '0 ETH'], ['Signed by', 'Account owner']].map(([key, value]) => <Table.Tr key={key}><Table.Td c="#6b655b" pl={0}>{key}</Table.Td><Table.Td ta="right" pr={0} ff={key === 'May call' ? 'monospace' : undefined}>{value}</Table.Td></Table.Tr>)}
+                  {[['Highest bid', '25 points'], ['Expires', '10 Dec 2026, 18:00 UTC'], ['May call', 'placeBid on Auction3'], ['Paid in', '0 Sepolia ETH via x402, gas only'], ['Signed by', 'Account owner']].map(([key, value]) => <Table.Tr key={key}><Table.Td c="#6b655b" pl={0}>{key}</Table.Td><Table.Td ta="right" pr={0} ff={key === 'May call' ? 'monospace' : undefined}>{value}</Table.Td></Table.Tr>)}
                 </Table.Tbody></Table>
                 <Text fz="xs" c="#6b655b" mt={20}>The auction contract stores this mandate. A bid of 26 points from the agent is rejected.</Text>
               </Box>
@@ -167,8 +168,8 @@ export default function Landing() {
       <Box className="rule" id="collection">
         <Container size="xl" py={{ base: 64, md: 104 }}>
           <Grid gutter={48} mb={48} align="flex-end">
-            <Grid.Col span={{ base: 12, md: 7 }}><Title order={2}>The Cabinet of Curiosities</Title><Text fz="lg" c="dark.1" mt="md" maw={560}>Ten pieces, five fossils and five antiques. You can mint all ten to your wallet in one transaction and list any of them.</Text></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 5 }}><Group justify="flex-end"><Button component={Link} href="/mint" variant="outline">Mint the Cabinet</Button></Group></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 7 }}><Title order={2}>The catalogue</Title><Text fz="lg" c="dark.1" mt="md" maw={560}>Ten everyday lots: a road bike, a film camera, a laptop, a Raspberry Pi, trading-bot source code, an agent README pack and more. Physical items sell as an onchain receipt; software sells as a license token. </Text></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 5 }}><Group justify="flex-end"><Button component={Link} href="/mint" variant="outline">Mint the sample tokens</Button></Group></Grid.Col>
           </Grid>
           <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing={{ base: 20, md: 28 }} verticalSpacing={44}>
             {pieces.map((piece) => <LotTile key={piece.id} piece={piece} />)}
@@ -193,7 +194,7 @@ export default function Landing() {
         <Container size="xl" py={{ base: 80, md: 140 }}>
           <Stack align="center" ta="center" gap={36}>
             <Title order={2} maw={760}>The sale is open.</Title>
-            <Group gap="xl"><Button component={Link} href="/market" size="lg" px={32}>View the sale</Button><Anchor component={Link} href="/mint" className="link-quiet">Mint the Cabinet</Anchor></Group>
+            <Group gap="xl"><Button component={Link} href="/market" size="lg" px={32}>View the sale</Button><Anchor component={Link} href="/mint" className="link-quiet">Mint the sample tokens</Anchor></Group>
           </Stack>
         </Container>
       </Box>

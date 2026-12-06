@@ -52,8 +52,8 @@ export default function MintPass() {
     <Container size="xl" component="main" pt={{ base: 48, md: 88 }} pb={96}>
       <Grid gutter={{ base: 40, md: 80 }} mb={96}>
         <Grid.Col span={{ base: 12, md: 7 }}>
-          <Title order={1}>Mint the Cabinet</Title>
-          <Text fz={{ base: 'lg', md: 20 }} c="dark.1" mt={28} maw={560} lh={1.5}>Ten pieces, five fossils and five antiques, minted to your wallet in one transaction. Each one is its own ERC-721 token and can be listed on its own. The transaction sends 0 ETH; you pay Sepolia gas.</Text>
+          <Title order={1}>Mint the sample tokens</Title>
+          <Text fz={{ base: 'lg', md: 20 }} c="dark.1" mt={28} maw={560} lh={1.5}>Ten sample tokens, one for each catalogue item, minted to your wallet in one transaction. Each one is its own ERC-721 token and can be listed on its own. The transaction sends 0 ETH; you pay Sepolia gas.</Text>
           <Button size="lg" px={32} mt={40} loading={busy} disabled={Boolean(hash)} onClick={mint}>Mint to my wallet</Button>
           {status && <Text role="status" c="dark.1" mt="lg">{status}</Text>}
           {hash && <Anchor href={`https://sepolia.etherscan.io/tx/${hash}`} target="_blank" className="link-quiet" fz="sm" mt="sm" display="inline-block">View the transaction</Anchor>}

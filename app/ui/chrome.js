@@ -36,7 +36,7 @@ export function SiteHeader({ links = sections }) {
 export function SiteFooter() {
   const columns = [
     ['Buy and sell', [['/market', 'Auction floor'], ['/market?view=seller', 'Sell an item'], ['/market?view=formats', 'Market formats'], ['/market?view=agents', 'Agent desk']]],
-    ['Collection', [['/mint', 'Mint the Cabinet'], ['/#collection', 'Browse the pieces']]],
+    ['Collection', [['/mint', 'Mint the sample tokens'], ['/#collection', 'Browse the catalogue']]],
     ['Build', [['/deploy', 'Deploy contracts'], ['https://github.com/shreejaykurhade/Auction3', 'Source code'], ['https://bloxchain.app', 'Bloxchain']]],
   ];
   return <Box component="footer" style={{ borderTop: '1px solid var(--line)' }} pt={72} pb={40}>
