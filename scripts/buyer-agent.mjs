@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { GuardController, GUARD_CONTROLLER_FUNCTION_SELECTORS, MetaTransactionSigner, TxAction, readInnerOutcomes } from '@bloxchain/sdk';
-import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, keccak256, toBytes } from 'viem';
+import { createPublicClient, createWalletClient, http, isAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { auctionAbi, nextAgentAction } from '../lib/auction.js';
+import { describeOutcome, governedCall } from '../lib/governed.js';
 
 const saved = existsSync(new URL('../.agent-state.json', import.meta.url)) ? JSON.parse(readFileSync(new URL('../.agent-state.json', import.meta.url), 'utf8')) : {};
 const env = { ...process.env, BLOXCHAIN_ACCOUNT: process.env.BLOXCHAIN_ACCOUNT || saved.account, AUCTION_ID: process.env.AUCTION_ID || saved.lot };
@@ -25,8 +25,6 @@ const broadcaster = privateKeyToAccount(env.BROADCASTER_PRIVATE_KEY);
 if (agent.address === broadcaster.address) throw new Error('Use a separate agent signer and broadcaster');
 const agentWallet = createWalletClient({ ...chain, account: agent });
 const broadcasterWallet = createWalletClient({ ...chain, account: broadcaster });
-const guard = new GuardController(reader, broadcasterWallet, account, sepolia);
-const signer = new MetaTransactionSigner(reader, agentWallet, account, sepolia);
 const query = { address: target, abi: auctionAbi };
 
 async function tick() {
@@ -46,15 +44,9 @@ async function tick() {
   const action = nextAgentAction({ lot, bidder: account, cap, seconds: Number(lot.end - block.timestamp), activeBidders, strategy });
   console.log(action.reason);
   if (action.amount === undefined) return true;
-  const calldata = encodeFunctionData({ abi: auctionAbi, functionName: 'placeBid', args: [id, action.amount] });
-  const params = await guard.createMetaTxParams(account, GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR, TxAction.SIGN_META_REQUEST_AND_APPROVE, 30n, 0n, agent.address);
-  const unsigned = await guard.generateUnsignedMetaTransactionForNew(agent.address, target, 0n, BID_GAS, keccak256(toBytes(env.BID_OPERATION_TYPE ?? 'AUCTION3_BID')), calldata.slice(0, 10), `0x${calldata.slice(10)}`, params);
-  const signed = await signer.signMetaTransactionWithWallet(unsigned);
-  const transaction = await guard.requestAndApproveExecution(signed, { from: broadcaster.address, gas: BID_GAS + 4_000_000n });
-  const receipt = await reader.waitForTransactionReceipt({ hash: transaction.hash });
-  const outcomes = readInnerOutcomes(receipt);
-  if (receipt.status !== 'success' || !outcomes.some((o) => o.statusName === 'COMPLETED')) throw new Error(`Governed bid did not complete: ${transaction.hash} (${outcomes.map((o) => o.statusName).join(',') || 'no inner record'})`);
-  console.log(`Bid ${action.amount} points confirmed through Bloxchain account ${account}: ${transaction.hash}`);
+  const result = await governedCall({ reader, chain: sepolia, account, signerWallet: agentWallet, broadcasterWallet, target, abi: auctionAbi, functionName: 'placeBid', args: [id, action.amount], operationName: env.BID_OPERATION_TYPE ?? 'AUCTION3_BID', gas: BID_GAS, ttl: 30n });
+  if (!result.completed) throw new Error(`Governed bid did not complete: ${describeOutcome(result)}`);
+  console.log(`Bid ${action.amount} points confirmed through Bloxchain account ${account}: ${result.hash}`);
   return true;
 }
 

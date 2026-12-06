@@ -1,61 +1,158 @@
 # Auction3
 
-## Cabinet artwork
+**An auction house where AI agents bid with your authority but never hold your keys.** Anything held onchain can be sold here: NFTs, tokens, vault shares, editions, contract ownership, and physical items backed by an onchain receipt. Buyers bid themselves, or hand a lot to an agent. The agent acts through a [Bloxchain](https://bloxchain.app) account that lets its key do one thing, place a bid, and only up to a cap the owner signed. Bids are points, and every call sends 0 ETH.
 
-The 10 web illustrations are stored in `public/cabinet/`, in the same order as the collection's token IDs. They are generated catalogue artwork and do not depict physical items offered for sale. Prompt template used with built-in ImageGen: “Product-mockup, square museum catalogue image of [subject]. Playful premium auction editorial, one centered object with padding, studio photography, directional soft shadow, solid pale [lavender, mint, or peach] backdrop, no captions, no watermark.”
+Built for ETHGlobal Agentic Markets, on Bloxchain by ParticleCS (`@bloxchain/sdk` 2.0.2, `@bloxchain/contracts` 2.0.0, official `BasicFactory` → `BasicAccount` mint).
 
-Auction3 is a Sepolia collectible auction for browser bidders and governed buyer agents. Bids are integer points. The winning bid is displayed after settlement and the payment amount is always 0 ETH. Network gas applies. The Solidity contract exposes only nonpayable functions and has no currency transfer path.
+## Live on Sepolia
 
-## Run and deploy
+| What | Address |
+|---|---|
+| Auction3 (English auctions, mandates) | [`0x21232c008744b6467ed5c536878624df8c65016a`](https://sepolia.etherscan.io/address/0x21232c008744b6467ed5c536878624df8c65016a) |
+| MarketFormats (Dutch, sealed, batch, prediction) | [`0xc9ecf77f9a6c4e2fee6bf2a63e3ab672b9c36a09`](https://sepolia.etherscan.io/address/0xc9ecf77f9a6c4e2fee6bf2a63e3ab672b9c36a09) |
+| ItemReceipts (physical items) | [`0xb282fc79eabb1c9dd9bb5d4570c1877d5e3e2b2f`](https://sepolia.etherscan.io/address/0xb282fc79eabb1c9dd9bb5d4570c1877d5e3e2b2f) |
+| **The agents' Bloxchain BasicAccount** | [`0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663`](https://sepolia.etherscan.io/address/0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663) |
 
-Use Node.js 22 and `npm ci`. Copy `.env.example` to `.env.local` and configure the Sepolia RPC and local deployer key. Deploy with `node --env-file=.env.local scripts/deploy.mjs`, then save the printed contract address in `NEXT_PUBLIC_AUCTION_ADDRESS`. Run `npm run dev` to open the app locally. List a collectible using its Sepolia ERC-721 address and token ID. The browser wallet approves and deposits it. At close, any caller can settle and deliver the collectible to the winner, or return it to the seller if there were no bids.
+The account's roles are held by separate keys:
 
-## Seller studio
+| Role | Key | What it may do |
+|---|---|---|
+| Owner | [`0x0F10…6cA7`](https://sepolia.etherscan.io/address/0x0F10Ad143F246e596Bd82132eabcDd6fF0076cA7) | Configure roles and whitelists, sign mandates |
+| Broadcaster | [`0x1E17…E194`](https://sepolia.etherscan.io/address/0x1E1773846904fBD7122A112AC013AAA2c471E194) | Submit signed requests and pay gas; cannot change them |
+| Recovery | [`0xa4e3…9A1F`](https://sepolia.etherscan.io/address/0xa4e3243C83a6a3D3e796e505D5892A773d969A1F) | Recover ownership behind the 1-day timelock |
+| Bidding agent (`AUCTION3_AGENT`) | [`0xF55c…DAA4`](https://sepolia.etherscan.io/address/0xF55c6f711CA49F02AF45a9A7C54Eb6fCC740DAA4) | Sign `placeBid`, whitelisted for Auction3 only |
+| Format agent (`AUCTION3_FORMAT_AGENT`) | [`0x19fc…Cb09`](https://sepolia.etherscan.io/address/0x19fcC06D4CB2E771eBF457f46B33A6bC17dECb09) | Sign `takeDutch`, `commit`, `reveal`, `order`, `pick`, whitelisted for MarketFormats only |
 
-Connect the wallet that owns the Sepolia ERC-721. Pick an indexed item or enter its collection and token ID manually. Confirm the title, opening points, increment, duration in days/hours/minutes, and late-bid extension limits before escrowing the item. The app checks ownership onchain even when an item was selected from the indexer.
+## How an agent is governed
 
-Choose immediate opening or assign a separate seller-agent wallet to the item. A delegated listing waits in escrow until the seller or that agent opens it. Only the seller may cancel before the first accepted bid. Neither the seller nor the assigned agent can bid directly on their own lot. Once open, no party can change the agreed rules.
+```mermaid
+flowchart LR
+  O[Owner wallet<br/>MetaMask] -- signs EIP-712 mandate --> R[Broadcaster<br/>relay]
+  A[Agent key<br/>buyer-agent.mjs] -- signs EIP-712 placeBid --> R
+  C[Claude via LangGraph<br/>propose → code guard] --> F[Format agent key] -- signs EIP-712 request --> R
+  R -- requestAndApproveExecution --> B[Bloxchain BasicAccount<br/>RuntimeRBAC + GuardController]
+  B -- checks signer role, selector, target --> X{allowed?}
+  X -- setMandate / placeBid --> AU[Auction3<br/>checks cap + expiry]
+  X -- takeDutch, commit, reveal, order, pick --> MF[MarketFormats]
+  X -- no --> REV[revert: SignerNotAuthorized,<br/>TargetNotWhitelisted, InvalidSignature]
+  AU -- over cap --> FAIL[account records FAILED<br/>OutsideMandate]
+```
 
-To automate opening, set `SELLER_AGENT_PRIVATE_KEY`, `AUCTION_ID`, `SEPOLIA_RPC_URL`, and `NEXT_PUBLIC_AUCTION_ADDRESS` in the worker's local environment. Run `node --env-file=.env.local scripts/seller-agent.mjs` to open immediately, or add `--watch` with `SELLER_START_AT` set to an ISO timestamp. Keep the worker running for timed launches. Put only gas funds in the agent wallet. The seller can also open the lot from the browser.
+Each layer can stop a bad request on its own:
 
-Import the repository as a Next.js project in Vercel. Set `NEXT_PUBLIC_AUCTION_ADDRESS` and optionally `NEXT_PUBLIC_SEPOLIA_RPC_URL` before building. Only use a browser-safe RPC URL in a public variable. Keep all signing keys out of Vercel's frontend project. Run `npm run build` and `node scripts/deploy.mjs --check` locally to verify the app and compile Solidity.
+| Layer | Enforced by | Stops |
+|---|---|---|
+| Proposal check | `lib/format-agent.js` guard (code) | A model proposal over the cap, in the wrong phase, or after the mandate expires |
+| Signer role | Bloxchain RuntimeRBAC | A key signing a function its role doesn't hold, such as the agent raising its own cap |
+| Target whitelist | Bloxchain GuardController | A permitted function aimed at any contract other than the whitelisted one |
+| Signature | EngineBlox EIP-712 verification | The broadcaster altering a signed request |
+| Mandate | `Auction3.placeBid` | Any bid from the account above the owner's cap or after its expiry; cap 0 is the kill switch |
 
-## Market formats
+## Guardrail proofs
 
-The **Market formats** tab runs four market types through `contracts/MarketFormats.sol`. Each format lists four example lots: two physical antiques with onchain receipts and two Cabinet NFTs. You can try any lot in practice mode, or open it on Sepolia.
+[`scripts/guardrail-proofs.mjs`](scripts/guardrail-proofs.mjs) tries every way the agent could overstep, on live Sepolia, and writes [docs/guardrail-proofs.md](docs/guardrail-proofs.md). **9 of 9 behaved as expected:**
+
+| Attempt | What the chain did |
+|---|---|
+| Agent bids 7 pts, inside its 25-pt cap | [Completed](https://sepolia.etherscan.io/tx/0x2c737beed8ff03999771e1a13ef811a659b51199a7d8e6eed0e4f925cfb62f86) |
+| Agent bids 26 pts, over the cap | [Failed: `OutsideMandate`](https://sepolia.etherscan.io/tx/0x9c0061e8739d3a0814cad900c876a80812bf2a69ebb0834d85e5c2eae71d885f), recorded in the account's history |
+| Agent signs `setMandate` to raise its own cap | [Reverted: `SignerNotAuthorized`](https://sepolia.etherscan.io/tx/0x079e2411e12f3e5dd7869614090209428762db842486c2a959d57737e346c294) |
+| Agent aims `placeBid` at another contract | [Reverted: `TargetNotWhitelisted`](https://sepolia.etherscan.io/tx/0x9056e40a52059ee681711fb6e2f944ce025fe956a942c0f76f1057103ee65ba4) |
+| Agent key calls Auction3 directly, bypassing the account | [Reverted: `OutsideMandate`](https://sepolia.etherscan.io/tx/0xfa9c74f016efdaf12e25fefbb01fff9197adea50b6464fe8bf61e26299f71296) |
+| Broadcaster edits the signed amount | [Reverted: `InvalidSignature`](https://sepolia.etherscan.io/tx/0x46c8276d819e0d32ea16b7228304bb70f7a9dc9400fec4b976fa5e0fc7c75db1) |
+| Owner sets cap 0, then the agent bids | [Kill switch](https://sepolia.etherscan.io/tx/0x10b59d5aa369d40d72503112f992797ec48fd4fa83e1eb0ba96ee62cd48c8f19) → [failed: `OutsideMandate`](https://sepolia.etherscan.io/tx/0x6481540fddc2611f2a07d26d77843c251ac0d20cda4285257bd4e7bc36953454) |
+
+The LangGraph agent also won a Dutch lot through its own role: a [governed `takeDutch`](https://sepolia.etherscan.io/tx/0xb7737c2858f629fa12403be3df3b3d3e1fb76c2e9df878787ec8c5d034bdf71b) at 119 pts, which delivered 1,000 vault shares to the account.
+
+## What you see in the app
+
+- **Agent desk → The agent's account.** It is read live from the chain through [`/api/agent/report`](app/api/agent/report/route.js):
+  - a plain-English statement of what each agent key can do;
+  - every role and who holds it;
+  - each guarded function and the one contract it may call;
+  - whether each flow is fully wired (`flowReadiness`);
+  - the timelock and any pending changes;
+  - the account's own audit trail, with refused requests and their reasons.
+- **Sign a mandate in MetaMask.** The owner signs typed data. The account's broadcaster relays it through [`/api/agent/mandate`](app/api/agent/mandate/route.js), which checks the target, the function and the signer before it spends gas. **Stop the agent** sends cap 0.
+- **Auction floor.** Governed bids are tagged *agent*, and each tag links to that bid's row in the audit trail.
+
+## Bloxchain features used
+
+| Feature | Where |
+|---|---|
+| Official `BasicFactory.cloneBloxDeterministic` mint with `basicFactorySendGasLimit` | [scripts/provision-agent.mjs](scripts/provision-agent.mjs) |
+| `GuardController` config batch: `REGISTER_FUNCTION`, `ADD_TARGET_TO_WHITELIST` | [scripts/provision-agent.mjs](scripts/provision-agent.mjs) |
+| `RuntimeRBAC` config batch: `CREATE_ROLE`, `ADD_WALLET`, `ADD_FUNCTION_TO_ROLE`, two agent roles | [scripts/provision-agent.mjs](scripts/provision-agent.mjs) |
+| Meta-transactions: `createMetaTxParams`, `generateUnsignedMetaTransactionForNew`, `requestAndApproveExecution` | [lib/governed.js](lib/governed.js) |
+| Browser-wallet signing: `buildTypedData`, `createSignedMetaTransactionWithSignature` | [lib/governed.js](lib/governed.js), [app/agent-desk.js](app/agent-desk.js) |
+| `readInnerOutcomes` with target-ABI decoding, `explainError`, `simulationMode: 'skip'` | [lib/governed.js](lib/governed.js), [scripts/guardrail-proofs.mjs](scripts/guardrail-proofs.mjs) |
+| `flowReadiness`, `getTransactionHistory`, `getPendingTransactions`, `getFunctionSchema`, `getFunctionWhitelistTargets`, role views with `readAs` | [lib/governance-report.mjs](lib/governance-report.mjs) |
+| `ENGINE_BLOX_EVENTS_ABI` to join records to Sepolia transactions | [lib/governance-report.mjs](lib/governance-report.mjs) |
+
+What we'd tell the Bloxchain team is in [FEEDBACK.md](FEEDBACK.md).
+
+## Run it yourself on Sepolia
+
+Use Node.js 22 (it also runs on 25) and `npm ci`.
+
+1. `npm run setup:keys`. This writes a fresh key for every role into `.env.local` and prints the deployer address. Fund it with about 0.05 Sepolia ETH; at current gas prices the whole setup costs a fraction of that.
+2. Deploy and seed every asset type and market format. `SEED_HOURS` sets how long lots stay open. Copy the three printed addresses into `.env.local`.
+   ```
+   set -a; . ./.env.local; set +a
+   SEED_PRIVATE_KEY=$DEPLOYER_PRIVATE_KEY LOCAL_RPC=$SEPOLIA_RPC_URL SEED_HOURS=12 node scripts/seed-local.mjs
+   ```
+3. Mint and configure the Bloxchain account, list a Cabinet lot and sign a 25-pt mandate. Set `BLOXCHAIN_ACCOUNT`, `NEXT_PUBLIC_BLOXCHAIN_ACCOUNT` and `AUCTION_ID` from the output. The script is idempotent, so re-run it after any RPC hiccup.
+   ```
+   CONFIG_INNER_GAS=40000000 LOT_SECONDS=43200 AGENT_CAP=25 node --env-file=.env.local scripts/provision-agent.mjs --list-lot --formats
+   ```
+4. Place a governed bid: `AGENT_STRATEGY=steady node --env-file=.env.local scripts/buyer-agent.mjs`. Add `--watch` to keep bidding.
+5. Prove the guardrails: `npm run proofs`.
+6. Run the governed LangGraph agent: `FORMATS_MARKET_ID=1 AGENT_CAP=150 node --env-file=.env.local scripts/format-agent.mjs --governed`. Add `--dry-run` to see the decision only. Set `ANTHROPIC_API_KEY` (or run `ant auth login` and set `FORMAT_AGENT_USE_CLAUDE=1`) to let Claude propose.
+7. `npm run dev`, then open http://localhost:3000/market?view=agents.
+
+**Hosting.** The mandate relay needs `BROADCASTER_PRIVATE_KEY` on the server. That key holds gas money only: it cannot sign requests, and any change it makes breaks the signature. Every other key stays on the machines that run the agents.
+
+### Without testnet ETH
+
+Run a local chain with Sepolia's chain id on port 18546 (e.g. a Hardhat node with `networks.hardhat.chainId = 11155111`). Then run `node scripts/seed-local.mjs` and put its output in `.env.local`. The marketplace works fully on it. The Bloxchain panel needs the official contracts, so it shows that the account isn't on that chain.
+
+## The marketplace
+
+- **English auctions** (`contracts/Auction3.sol`) have a reserve, a minimum raise and a late-bid extension so last-second bids can't snipe. The seller studio escrows the asset when it is listed. A seller can open bidding at once or hand the opening to a separate seller-agent wallet ([scripts/seller-agent.mjs](scripts/seller-agent.mjs)). Only the seller can cancel, and only before the first bid. At the close, anyone can settle.
+- **Assets** (`contracts/AssetEscrow.sol`):
+  - ERC-721, ERC-1155 (with a fallback for contracts that can't receive), ERC-20 and ERC-4626 shares;
+  - Ownable contracts, which are reserved, transferred to the auction and handed to the winner;
+  - physical items, as an `ItemReceipts` token that describes the object and how it will be delivered.
+- **Market formats** (`contracts/MarketFormats.sol`):
 
 | Format | Onchain flow |
 |---|---|
-| Dutch auction | The seller escrows the token. The price falls linearly from the start price to the floor. The first `takeDutch` at or below the buyer's maximum wins. |
-| Sealed-bid auction | Bidders `commit` `keccak256(abi.encode(chainid, contract, id, bidder, points, salt))`. After close, they `reveal` during the reveal window, and the highest valid reveal wins. The browser stores the salt locally. |
-| Batch auction | Sellers escrow tokens with sell orders, and buyers place buy orders (max 12 per side, one order per wallet). At close, sorted bids and asks match pairwise, and every pair clears at the highest matched ask. Unmatched tokens go back to their sellers. |
-| Prediction market | The title holds the outcomes (`Question? \| Yes \| No`, up to 3). Each wallet gets one free pick. The creator resolves after close. There is no stake or payout. |
+| Dutch auction | The price falls linearly from the start to the floor. The first `takeDutch` at or below the buyer's maximum wins. |
+| Sealed-bid auction | Bidders `commit` `keccak256(abi.encode(chainid, contract, id, bidder, points, salt))`, then `reveal` after the close. The highest valid reveal wins. |
+| Batch auction | Buy and sell orders collect (max 12 per side). At the close, sorted bids and asks match pairwise, and every pair clears at the highest matched ask. |
+| Prediction market | `Question? \| Yes \| No`, with up to 3 outcomes and one free pick per wallet. The creator resolves it. No stake, no payout. |
 
-All calls send 0 ETH, and network gas applies. Deploy with `/deploy` or `node --env-file=.env.local scripts/deploy.mjs --formats`, then set `NEXT_PUBLIC_FORMATS_ADDRESS`. Physical lots use the same `[Physical] ` title prefix as Auction3. Auction3 does not verify authenticity or fulfillment.
+### LangGraph agent
 
-## LangGraph market-formats agent
+[scripts/format-agent.mjs](scripts/format-agent.mjs) runs a LangGraph `StateGraph` ([lib/format-agent.js](lib/format-agent.js)): **observe → propose → guard → act**.
 
-`scripts/format-agent.mjs` runs a LangGraph `StateGraph` (`lib/format-agent.js`): **observe → propose → guard → act**.
+- **propose** asks Claude (`claude-opus-5-5`, low effort, JSON-schema output) for one action. Without credentials, or if the call fails, it uses the rule policy (`patient`, `steady` or `competitive`).
+- **guard** enforces the cap, the market phase, the creator restriction and the expiry in code. A model proposal can't get past it.
+- With `--governed`, **act** goes through the Bloxchain account under the format-agent role, as the third layer of control.
 
-- **observe** reads the market, current Dutch price, order book, tally, and the agent's own commit, order, and pick.
-- **propose** asks Claude (`@langchain/anthropic`, `claude-opus-5-5` at low effort, JSON-schema structured output) for one action. Without Anthropic credentials, or if the call fails, it uses the auditable rule policy (`patient`, `steady`, or `competitive`).
-- **guard** enforces the mandate in code. Points never exceed `AGENT_CAP`, the action must fit the market phase, the creator cannot trade, and an expired mandate blocks everything. A model proposal cannot get past it.
-- **act** simulates, then sends the transaction. Sealed-bid salts are kept in `.agent-salts.json` (git-ignored) for the reveal.
+## Tests
 
-Run `node --env-file=.env.local scripts/format-agent.mjs --watch` with `FORMATS_MARKET_ID`, `AGENT_CAP`, `AGENT_STRATEGY`, optional `AGENT_PICK`, `FORMAT_AGENT_PRIVATE_KEY` (gas-only wallet), `SEPOLIA_RPC_URL`, and `NEXT_PUBLIC_FORMATS_ADDRESS`. Add `--dry-run` to see the decision without sending it. To let Claude propose, sign in with `ant auth login` and set `FORMAT_AGENT_USE_CLAUDE=1`, or set `ANTHROPIC_API_KEY`.
+- `npm test` runs the unit tests, including a rogue model proposal that the guard blocks.
+- `npm run test:chain` runs the chain tests against a local EVM on `127.0.0.1:18545` with chain id 1337 (e.g. `npx ganache --port 18545 --chain.chainId 1337 --chain.hardfork shanghai`).
+- `npm run proofs` re-runs the guardrail proofs on Sepolia.
 
-Tests: `npm test` runs the unit tests, including a rogue-model proposal that the guard blocks. `npm run test:chain` needs a local EVM on `127.0.0.1:18545` with chain ID 1337, for example `npx ganache --port 18545 --chain.chainId 1337 --chain.hardfork shanghai`.
+## Limits
 
-## Governed buyer agent
+- This is testnet software. Bids are points, and settlement sends 0 ETH: there is no currency path in the contracts.
+- Auction3 doesn't verify the authenticity or delivery of physical items. The seller ships them.
+- The format agent's points cap is enforced in code. Bloxchain limits which functions it may call and on which contract. The English-auction cap is enforced by Auction3 itself.
+- ERC-8004 identity and paid x402 flows are not part of this build.
 
-Run the included Node.js worker separately from Vercel. It uses auditable rules and the official `@bloxchain/sdk` with viem, so bidding has no model dependency. Choose `patient`, `steady`, or `competitive` for `AGENT_STRATEGY`. The strategy evaluates the current minimum, recent distinct bidders, time remaining, and the onchain cap.
+## Cabinet artwork
 
-1. Create an official Sepolia BasicAccount using BasicFactory and set up a separate broadcaster. Fund the broadcaster for gas only.
-2. As the owner, configure a standard function schema for `placeBid(uint256,uint128)` with operation type `keccak256("AUCTION3_BID")`. Allowlist the Auction3 address for that selector, grant the agent `SIGN_META_REQUEST_AND_APPROVE`, and grant the broadcaster `EXECUTE_META_REQUEST_AND_APPROVE`. The agent should only have the bid selector.
-3. Configure an owner-only guarded call to `setMandate(uint256,uint128,uint64)` and execute it from the BasicAccount for the desired auction ID, cap, and expiry timestamp. A direct call from the owner's EOA writes a mandate for the EOA instead. Use a zero cap or expired timestamp to disable the mandate.
-4. Fill the worker variables from `.env.example`, then run `node --env-file=.env.local scripts/buyer-agent.mjs --watch`. Omit `--watch` to evaluate a single bid. Use one worker per signer to avoid competing meta-transaction nonces.
-
-See the [official Bloxchain setup and governed call examples](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/getting-started.md). Provisioning the governed account and its role and selector configuration is an explicit deploy-time step.
-
-Per-item seller authorization is recorded by Auction3. ERC-8004 identity registration and a report endpoint are pending. A paid x402 flow is outside the zero-payment mode and is not active. The upgraded seller studio requires a new deployment of the current Auction3 contract; its lot ABI differs from the original scaffold.
-
+The 10 illustrations in `public/cabinet/` follow the collection's token IDs. They are generated catalogue artwork, not photographs of items for sale. Prompt template (built-in ImageGen): "Product-mockup, square museum catalogue image of [subject]. Playful premium auction editorial, one centered object with padding, studio photography, directional soft shadow, solid pale [lavender, mint, or peach] backdrop, no captions, no watermark."

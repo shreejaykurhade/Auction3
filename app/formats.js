@@ -1,6 +1,6 @@
 'use client';
 
-import { Anchor, Box, Button, Grid, Group, NumberInput, Stack, Table, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Anchor, Box, Button, Grid, Group, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http, isAddress, zeroAddress, zeroHash } from 'viem';
@@ -62,7 +62,7 @@ function dutchQuote(market, now) {
 }
 
 function Big({ children, unit = 'pts' }) {
-  return <Text className="serif tabular" fz={44} lh={1}>{children}<Text span fz="md" c="dark.2"> {unit}</Text></Text>;
+  return <Text className="mono tabular" fw={600} fz={40} lh={1}>{children}<Text span fz="md" fw={400} c="dark.2"> {unit}</Text></Text>;
 }
 
 function LiveMarket({ market, account, now, busy, run }) {
@@ -98,13 +98,14 @@ function LiveMarket({ market, account, now, busy, run }) {
   const { question, options } = predictionOptions(market.title);
   const title = prediction ? question : displayLotTitle(market.title);
   const outline = { variant: 'outline', color: 'gray', c: 'dark.0' };
-  return <Grid gutter={{ base: 20, md: 40 }} py="xl" className="rule">
-    {!prediction && <Grid.Col span={{ base: 3, md: 2 }}><AssetArt asset={market.asset} meta={meta} title={title} physical={physical} size={undefined} /></Grid.Col>}
-    <Grid.Col span={prediction ? 12 : { base: 9, md: 10 }}><Stack gap="md">
+  const phaseChip = phase === 'Open' || phase.startsWith('Bidding') ? 'chip chip-live' : phase === 'Settled' ? 'chip' : phase === 'Reveal window' ? 'chip chip-violet' : 'chip chip-gold';
+  return <Grid gutter={{ base: 20, md: 32 }} className="card" p={{ base: 'md', md: 'lg' }} m={0}>
+    {!prediction && <Grid.Col span={{ base: 4, md: 2 }}><AssetArt asset={market.asset} meta={meta} title={title} physical={physical} size={undefined} /></Grid.Col>}
+    <Grid.Col span={prediction ? 12 : { base: 8, md: 10 }}><Stack gap="md">
       <Group justify="space-between" align="flex-start" wrap="nowrap"><div>
-        <Text className="label">No. {String(market.id).padStart(3, '0')}{prediction ? '' : ` · ${assetKindLabel(market.asset, meta, physical)} · ${describeAsset(market.asset, meta)}`}</Text>
-        <Text className="serif" fz={24} lh={1.2} mt={4}>{title}</Text>
-      </div><Text fz="sm" c={phase === 'Open' || phase.startsWith('Bidding') ? 'sage.4' : 'dark.2'} style={{ whiteSpace: 'nowrap' }}>{phase}</Text></Group>
+        <Group gap={6}><span className="chip mono">No. {String(market.id).padStart(3, '0')}</span>{!prediction && <span className="chip">{assetKindLabel(market.asset, meta, physical)} · {describeAsset(market.asset, meta)}</span>}</Group>
+        <Text className="serif" fz={22} lh={1.2} mt={10}>{title}</Text>
+      </div><span className={phaseChip}>{(phase === 'Open' || phase.startsWith('Bidding')) && <span className="live-dot" />}{phase}</span></Group>
 
       {market.kind === 0 && <>
         <Big>{market.settled ? String(market.result) : String(dutchQuote(market, now))}</Big>
@@ -266,23 +267,29 @@ export default function Formats() {
 
   const live = markets.filter((market) => market.kind === format.kind);
   return <Box>
-    <Group gap={40} mb={32} role="tablist">{formatIds.map((id) => <UnstyledButton key={id} role="tab" aria-selected={active === id} onClick={() => setActive(id)} className="format-tab" pb={6} style={{ borderBottom: `1px solid ${active === id ? 'var(--gold)' : 'transparent'}` }}>
-      <Text className="serif" fz={{ base: 24, md: 34 }} c={active === id ? 'dark.0' : 'dark.3'} style={{ transition: 'color .2s' }}>{formats[id].name}</Text></UnstyledButton>)}</Group>
+    <SegmentedControl value={active} onChange={setActive} mb={32} size="md" radius="xl" color="gold" data={formatIds.map((id) => ({ value: id, label: `${formats[id].name} · ${markets.filter((market) => market.kind === formats[id].kind && !market.settled).length}` }))} styles={{ root: { background: 'rgba(255,255,255,.03)', border: '1px solid var(--line)' } }} />
 
-    <Grid gutter={{ base: 40, md: 80 }}>
+    <Grid gutter={{ base: 24, md: 40 }}>
       <Grid.Col span={{ base: 12, md: 5 }}>
-        <Text c="dark.0" fz="lg" lh={1.5}>{format.rule}</Text>
-        <Stack gap={0} mt={32}>{format.steps.map((step, index) => <Group key={step} gap="md" wrap="nowrap" align="flex-start" py="md" className="rule"><Text className="serif tabular" c="gold.4" fz={18} w={20}>{index + 1}</Text><Text c="dark.1" fz="sm">{step}</Text></Group>)}</Stack>
-        <Text c="dark.2" fz="sm" mt="lg">{format.fit}</Text>
+        <Box className="card" p={{ base: 'lg', md: 'xl' }} h="100%">
+          <Text className="label" c="gold.3">How it works</Text>
+          <Text c="dark.0" fz="lg" lh={1.5} mt="sm">{format.rule}</Text>
+          <Stack gap="sm" mt="lg">{format.steps.map((step, index) => <Group key={step} gap="md" wrap="nowrap" align="flex-start">
+            <Box w={26} h={26} style={{ borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'rgba(215,170,85,.14)', border: '1px solid rgba(215,170,85,.4)', flex: 'none' }}><Text fz={12} fw={700} c="gold.2">{index + 1}</Text></Box>
+            <Text c="dark.1" fz="sm" mt={3}>{step}</Text></Group>)}</Stack>
+          <Text c="dark.2" fz="sm" mt="lg">{format.fit}</Text>
+        </Box>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 7 }}>
-        <Text className="serif" fz={30} lh={1.15} mb="xl">{active === 'prediction' ? 'Ask a question' : active === 'batch' ? 'Open a batch market' : `Sell by ${format.name.toLowerCase()} auction`}</Text>
-        {configured ? <OpenForm key={active} id={active} account={account} busy={busy} run={run} />
-          : <Stack gap="md"><Text c="dark.1">The formats contract isn’t deployed for this site yet. Deploy MarketFormats, then set NEXT_PUBLIC_FORMATS_ADDRESS.</Text><Anchor href="/deploy" className="link-quiet" w="fit-content">Deploy MarketFormats</Anchor></Stack>}
+        <Box className="card" p={{ base: 'lg', md: 'xl' }}>
+          <Text className="serif" fz={26} lh={1.15} mb="lg">{active === 'prediction' ? 'Ask a question' : active === 'batch' ? 'Open a batch market' : `Sell by ${format.name.toLowerCase()} auction`}</Text>
+          {configured ? <OpenForm key={active} id={active} account={account} busy={busy} run={run} />
+            : <Stack gap="md"><Text c="dark.1">The formats contract isn’t deployed for this site yet. Deploy MarketFormats, then set NEXT_PUBLIC_FORMATS_ADDRESS.</Text><Anchor href="/deploy" className="link-quiet" w="fit-content">Deploy MarketFormats</Anchor></Stack>}
+        </Box>
       </Grid.Col>
     </Grid>
 
-    {configured && <Box mt={96}><Text className="serif" fz={34} mb="md">{active === 'prediction' ? 'Open questions' : `${format.name} sales`}</Text>
-      {live.length ? live.map((market) => <LiveMarket key={String(market.id)} market={market} account={account} now={now} busy={busy} run={run} />) : <Text c="dark.2" py="xl" className="rule">{active === 'prediction' ? 'No questions yet.' : 'Nothing listed yet.'}</Text>}</Box>}
+    {configured && <Box mt={64}><Text className="serif" fz={30} mb="lg">{active === 'prediction' ? 'Open questions' : `${format.name} sales`}</Text>
+      {live.length ? <Stack gap="md">{live.map((market) => <LiveMarket key={String(market.id)} market={market} account={account} now={now} busy={busy} run={run} />)}</Stack> : <Box className="card" p="lg"><Text c="dark.2">{active === 'prediction' ? 'No questions yet.' : 'Nothing listed yet.'}</Text></Box>}</Box>}
   </Box>;
 }

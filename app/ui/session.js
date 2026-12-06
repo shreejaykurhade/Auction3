@@ -49,8 +49,9 @@ export function SessionProvider({ children }) {
     try {
       const provider = window.ethereum;
       if (!provider) throw new Error('Install MetaMask or another browser wallet to sign in.');
-      // Let the person choose which wallet account to use for this role.
-      await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+      // Connect with eth_requestAccounts: the wallet's own connect screen lets the person pick the account.
+      // (wallet_requestPermissions crashes some recent MetaMask builds on a first connection, so we don't send it;
+      // signing out revokes the site's permission, so the next sign-in can pick a different account.)
       const client = createWalletClient({ chain: sepolia, transport: custom(provider) });
       const [account] = await client.requestAddresses();
       if (await client.getChainId() !== sepolia.id) await client.switchChain({ id: sepolia.id });

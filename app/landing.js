@@ -1,6 +1,10 @@
 'use client';
 
-import { Accordion, Anchor, Box, Button, Container, Grid, Group, Image, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import { Accordion, Anchor, Box, Button, Container, Grid, Group, Image, SimpleGrid, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import {
+  IconArrowRight, IconBolt, IconBrain, IconBuildingBank, IconChartPie, IconCode, IconCoins, IconGavel, IconListCheck, IconLock,
+  IconPackage, IconPhoto, IconShieldCheck, IconStack2, IconTicket, IconTrendingDown, IconTrendingUp,
+} from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,13 +15,24 @@ import { auctionAbi, displayLotTitle, isPhysicalLot } from '../lib/auction';
 import { AssetArt, assetKindLabel, useAssetMeta } from './ui/asset-view';
 import { pieces } from './ui/catalogue';
 import { SiteFooter, SiteHeader } from './ui/chrome';
+import { LiveDot, SectionHeading, Stat, StatusChip } from './ui/kit';
 
 const formats = [
-  { name: 'English', text: 'Open, rising bids with a reserve and a minimum step. A bid in the last seconds extends the clock, so nobody wins by sniping.' },
-  { name: 'Dutch', text: 'The price starts high and drops every second until it reaches the floor. The first buyer to accept wins at that price.' },
-  { name: 'Sealed bid', text: 'Bids go in as hashes, so nobody can see them. After the deadline, everyone reveals and the highest bid wins.' },
-  { name: 'Batch', text: 'Buy and sell orders collect over a set window. Every matched buyer and seller then trades at one shared price.' },
-  { name: 'Prediction', text: 'Not a sale: a question with two or three outcomes. One free pick per wallet, and the result is posted after the close.' },
+  { name: 'English', icon: IconTrendingUp, color: 'gold', text: 'Open, rising bids with a reserve and a minimum step. A bid in the last seconds extends the clock, so nobody wins by sniping.' },
+  { name: 'Dutch', icon: IconTrendingDown, color: 'teal', text: 'The price starts high and drops every second until it reaches the floor. The first buyer to accept wins at that price.' },
+  { name: 'Sealed bid', icon: IconLock, color: 'violet', text: 'Bids go in as hashes, so nobody can see them. After the deadline, everyone reveals and the highest bid wins.' },
+  { name: 'Batch', icon: IconStack2, color: 'blue', text: 'Buy and sell orders collect over a set window. Every matched buyer and seller then trades at one shared price.' },
+  { name: 'Prediction', icon: IconChartPie, color: 'pink', text: 'Not a sale: a question with two or three outcomes. One free pick per wallet, and the result is posted after the close.' },
+];
+
+const kindIcons = { nft: [IconPhoto, 'violet'], physical: [IconPackage, 'gold'], token: [IconCoins, 'teal'], vault: [IconBuildingBank, 'blue'], edition: [IconTicket, 'pink'], contract: [IconCode, 'grape'] };
+const standards = { nft: 'ERC-721', physical: 'Receipt', token: 'ERC-20', vault: 'ERC-4626', edition: 'ERC-1155', contract: 'Ownable' };
+
+const locks = [
+  { icon: IconBrain, color: 'violet', title: 'Claude proposes', text: 'A LangGraph agent reads the market and asks Claude for its next move.' },
+  { icon: IconListCheck, color: 'blue', title: 'Code checks the mandate', text: 'A guard written in code drops any proposal over the cap, in the wrong phase, or past the expiry.' },
+  { icon: IconShieldCheck, color: 'gold', title: 'Bloxchain checks the key', text: 'The agent’s key may sign one function, on one whitelisted contract. Anything else reverts.' },
+  { icon: IconGavel, color: 'teal', title: 'Auction3 enforces the cap', text: 'The contract refuses any bid from the account above the owner-signed cap or after it expires.' },
 ];
 
 const faqs = [
@@ -30,13 +45,20 @@ const faqs = [
 
 const auction = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim();
 const reader = createPublicClient({ chain: sepolia, transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim() || undefined) });
-const standards = { nft: 'ERC-721', physical: 'Receipt', token: 'ERC-20', vault: 'ERC-4626', edition: 'ERC-1155', contract: 'Ownable' };
+const proofsUrl = 'https://github.com/shreejaykurhade/Auction3/blob/master/docs/guardrail-proofs.md';
 
-/** The most recent lots on the auction contract; empty if none or if the contract can't be read. */
-function useLatestLots(limit = 4) {
-  const [lots, setLots] = useState([]);
+function lotState(lot, now) {
+  if (lot.cancelled) return 'Cancelled';
+  if (lot.closed) return lot.high ? 'Sold' : 'Returned';
+  if (lot.awaitingStart) return 'Not yet open';
+  return lot.end <= now ? 'Closed, awaiting settlement' : 'Open';
+}
+
+/** The most recent lots on the auction contract; null while loading, [] if none or unreadable. */
+function useLatestLots(limit = 12) {
+  const [lots, setLots] = useState(null);
   useEffect(() => {
-    if (!auction || !isAddress(auction)) return;
+    if (!auction || !isAddress(auction)) { setLots([]); return; }
     (async () => {
       const count = await reader.readContract({ address: auction, abi: auctionAbi, functionName: 'count' });
       const ids = Array.from({ length: Number(count < BigInt(limit) ? count : BigInt(limit)) }, (_, i) => count - BigInt(i));
@@ -46,157 +68,180 @@ function useLatestLots(limit = 4) {
   return lots;
 }
 
-function LiveLot({ lot }) {
+function LiveLot({ lot, now, featured = false }) {
   const meta = useAssetMeta(reader, lot.asset);
   const title = displayLotTitle(lot.title);
   const physical = isPhysicalLot(lot.title);
-  return <Stack gap={14}>
-    <AssetArt asset={lot.asset} meta={meta} title={title} physical={physical} />
-    <div>
-      <Text className="label">Lot {String(lot.id).padStart(3, '0')} · {assetKindLabel(lot.asset, meta, physical)}</Text>
-      <Text className="serif" fz={20} lh={1.25} mt={4} lineClamp={2}>{title}</Text>
-      <Text fz="sm" c="dark.2" mt={2}>{lot.closed ? (lot.high ? `Sold at ${lot.high} pts` : 'Closed') : lot.high ? `Bidding at ${lot.high} pts` : `Opens at ${lot.reserve} pts`}{physical ? '' : ` · ${describeAsset(lot.asset, meta)}`}</Text>
-    </div>
-  </Stack>;
-}
-
-function LotTile({ piece, caption }) {
-  return <Stack gap={14}>
-    <Box className="zoom" bg="#1a1917"><Image src={piece.image} alt={piece.title} className="lot-image" /></Box>
-    <div>
-      <Text className="label">Lot {String(piece.id).padStart(3, '0')}</Text>
-      <Text className="serif" fz={20} lh={1.25} mt={4}>{piece.title}</Text>
-      <Text fz="sm" c="dark.2" mt={2}>{caption ?? piece.era}</Text>
-    </div>
-  </Stack>;
+  return <Box className="card card-hover" p={featured ? 14 : 10} h="100%">
+    <Box className="zoom"><AssetArt asset={lot.asset} meta={meta} title={title} physical={physical} /></Box>
+    <Stack gap={8} px={6} pt={14} pb={6}>
+      <Group gap={6}><span className="chip mono">Lot {String(lot.id).padStart(3, '0')}</span><StatusChip state={lotState(lot, now)} /></Group>
+      <Text fz={featured ? 22 : 17} fw={600} lh={1.25} lineClamp={2}>{title}</Text>
+      <Group justify="space-between" align="flex-end" wrap="nowrap">
+        <div><Text className="label">{lot.high ? 'Current bid' : 'Opens at'}</Text><Text className="mono tabular" fz={featured ? 24 : 18} fw={600}>{String(lot.high || lot.reserve)} <Text span fz="xs" c="dark.2">pts</Text></Text></div>
+        <Text fz="xs" c="dark.2" ta="right" lineClamp={1} maw="55%">{physical ? 'Physical item' : assetKindLabel(lot.asset, meta, physical)}{physical ? '' : ` · ${describeAsset(lot.asset, meta)}`}</Text>
+      </Group>
+    </Stack>
+  </Box>;
 }
 
 export default function Landing() {
   const router = useRouter();
+  const [now, setNow] = useState(0n);
   useEffect(() => {
     // Old deep links (/?collection=…&token=…) now open the seller desk.
     if (window.location.search.includes('collection=')) router.replace(`/market${window.location.search}`);
+    setNow(BigInt(Math.floor(Date.now() / 1000)));
   }, [router]);
-  const latest = useLatestLots();
+  const lots = useLatestLots();
+  const live = (lots ?? []).filter((lot) => lotState(lot, now) === 'Open');
+  const featured = live[0] ?? lots?.[0];
 
   return <>
     <SiteHeader />
     <Box component="main">
-      <Container size="xl" pt={{ base: 48, md: 96 }} pb={{ base: 64, md: 120 }}>
-        <Grid gutter={{ base: 48, md: 96 }} align="end">
-          <Grid.Col span={{ base: 12, md: 7 }}>
-            <Title order={1} style={{ letterSpacing: '-0.035em' }}>Auction anything you hold onchain.</Title>
-            <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={580} lh={1.5}>NFTs, tokens, vault shares, editions, even the keys to a smart contract. Physical items sell with an onchain receipt. Bid yourself, or send an agent with a limit it can’t go over.</Text>
-            <Group gap="xl" mt={44}>
-              <Button component={Link} href="/market?view=seller" size="lg" px={32}>Sell something</Button>
-              <Anchor component={Link} href="/market" className="link-quiet" fz="md">Browse lots</Anchor>
-            </Group>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 5 }}>
-            <Text fz="sm" c="dark.2" mb="xs">On the block</Text>
-            <Stack gap={0}>{ASSET_KINDS.map(({ id, label }) => <Group key={id} justify="space-between" py={14} className="rule"><Text className="serif" fz={{ base: 22, md: 26 }}>{label}</Text><Text ff="monospace" fz="xs" c="dark.2">{standards[id]}</Text></Group>)}</Stack>
-            <Text fz="xs" c="dark.3" mt="md">Sepolia testnet. Bids are points and every sale settles with 0 ETH.</Text>
-          </Grid.Col>
-        </Grid>
-      </Container>
-
-      {latest.length > 0 && <Box className="rule">
-        <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Group justify="space-between" align="flex-end" mb={48}>
-            <Title order={2} maw={560}>Latest lots</Title>
-            <Anchor component={Link} href="/market" className="link-quiet">All lots</Anchor>
-          </Group>
-          <SimpleGrid cols={{ base: 2, md: 4 }} spacing={{ base: 20, md: 32 }} verticalSpacing={48}>
-            {latest.map((lot) => <Anchor key={String(lot.id)} component={Link} href="/market" underline="never" c="inherit"><LiveLot lot={lot} /></Anchor>)}
-          </SimpleGrid>
-        </Container>
-      </Box>}
-
-      <Box className="rule" id="formats">
-        <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Grid gutter={48} mb={40}>
-            <Grid.Col span={{ base: 12, md: 5 }}><Title order={2}>Four ways to sell</Title></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 7 }}><Text fz="lg" c="dark.1" maw={560}>Every format runs onchain. What you sell stays in escrow until the sale ends, then goes to the winner, or back to you if nobody buys.</Text></Grid.Col>
-          </Grid>
-          {formats.map(({ name, text }) => <Grid key={name} gutter={32} py={32} align="center" className="rule">
-            <Grid.Col span={{ base: 12, sm: 4 }}><Text className="serif" fz={{ base: 30, md: 40 }} lh={1}>{name}</Text></Grid.Col>
-            <Grid.Col span={{ base: 12, sm: 8 }}><Text c="dark.1" maw={560}>{text}</Text></Grid.Col>
-          </Grid>)}
-          <Box className="rule" pt={32}><Anchor component={Link} href="/market?view=formats" className="link-quiet">Open a sale</Anchor></Box>
-        </Container>
-      </Box>
-
-      <Box className="rule" id="agents" bg="var(--paper-deep)">
-        <Container size="xl" py={{ base: 64, md: 120 }}>
-          <Grid gutter={{ base: 48, md: 96 }} align="center">
-            <Grid.Col span={{ base: 12, md: 6 }}>
-              <Title order={2}>Send an agent with a limit it can’t break.</Title>
-              <Stack gap="lg" mt={32} maw={520}>
-                <Text fz="lg" c="dark.1">Agents bid through a Bloxchain account. As the owner, you sign a mandate for one lot that sets the highest bid and when it expires. The agent can sign one kind of transaction, a bid on that auction contract, and nothing else.</Text>
-                <Text c="dark.2">A LangGraph agent decides when to bid, and Claude can help it choose. Every decision then passes through a check written in code. If the model is wrong or a listing tries to trick it, the account and the contract still refuse any bid over the cap.</Text>
-              </Stack>
-              <Group gap="xl" mt={40}><Button component={Link} href="/market?view=agents" size="md">Open the agent desk</Button><Anchor href="https://bloxchain.app" target="_blank" className="link-quiet">About Bloxchain</Anchor></Group>
+      {/* Hero */}
+      <Box pos="relative" style={{ overflow: 'hidden' }}>
+        <Box className="grid-bg" pos="absolute" inset={0} />
+        <Container size="xl" pt={{ base: 48, md: 88 }} pb={{ base: 56, md: 96 }} pos="relative">
+          <Grid gutter={{ base: 48, md: 72 }} align="center">
+            <Grid.Col span={{ base: 12, md: 7 }} className="fade-up">
+              <span className="eyebrow"><LiveDot />Live on Sepolia · agents governed by Bloxchain</span>
+              <Title order={1} mt={28}>Auction anything you hold <span className="gradient-text">onchain.</span></Title>
+              <Text fz={{ base: 'lg', md: 20 }} c="dark.1" mt={24} maw={560} lh={1.55}>NFTs, tokens, vault shares, editions, even the keys to a smart contract. Bid yourself, or send an AI agent with a limit it can’t go over, because the chain enforces it.</Text>
+              <Group gap="md" mt={36}>
+                <Button component={Link} href="/market?view=seller" size="lg" rightSection={<IconArrowRight size={18} />}>Start selling</Button>
+                <Button component={Link} href="/market" size="lg" variant="default">Browse live lots</Button>
+              </Group>
+              <Group gap="xl" mt={36}>
+                {[[IconShieldCheck, 'Agents capped onchain'], [IconBolt, '0 ETH settlement'], [IconGavel, '5 auction formats']].map(([Icon, text]) => <Group key={text} gap={8}><Icon size={18} color="var(--gold)" /><Text fz="sm" c="dark.1">{text}</Text></Group>)}
+              </Group>
             </Grid.Col>
-            <Grid.Col span={{ base: 12, md: 6 }}>
-              <Box p={{ base: 24, md: 40 }} bg="#efe9dc" c="#141312" style={{ boxShadow: '0 40px 80px -40px rgba(0,0,0,.8)' }}>
-                <Group justify="space-between" align="flex-start"><Text className="serif" fz={28} lh={1}>Mandate</Text><Text ff="monospace" fz="xs" c="#6b655b">No. 0428</Text></Group>
-                <Text fz="sm" c="#6b655b" mt={6}>For lot 0428, Celestial Brass Astrolabe</Text>
-                <Table mt={24} fz="sm" verticalSpacing={10} styles={{ td: { borderColor: '#d8d0bf' } }}><Table.Tbody>
-                  {[['Highest bid', '25 points'], ['Expires', '6 Dec 2026, 18:00 UTC'], ['May call', 'placeBid on Auction3'], ['Paid in', '0 ETH'], ['Signed by', 'Account owner']].map(([key, value]) => <Table.Tr key={key}><Table.Td c="#6b655b" pl={0}>{key}</Table.Td><Table.Td ta="right" pr={0} ff={key === 'May call' ? 'monospace' : undefined}>{value}</Table.Td></Table.Tr>)}
-                </Table.Tbody></Table>
-                <Text fz="xs" c="#6b655b" mt={20}>The auction contract stores this mandate. A bid of 26 points from the agent is rejected.</Text>
+            <Grid.Col span={{ base: 12, md: 5 }}>
+              <Box pos="relative" maw={440} mx="auto">
+                <Box pos="absolute" inset={-30} style={{ background: 'radial-gradient(closest-side, rgba(215,170,85,.22), transparent)', filter: 'blur(20px)' }} />
+                {lots === null ? <Skeleton h={520} radius="lg" /> : featured ? <Anchor component={Link} href="/market" underline="never" c="inherit" display="block" pos="relative"><LiveLot lot={featured} now={now} featured /></Anchor>
+                  : <Box className="card" p="xl" pos="relative"><Text c="dark.2">No lots yet. List the first one.</Text></Box>}
+                {featured && <Box className="card glass" p="sm" pos="absolute" left={-32} top={48} visibleFrom="sm" style={{ borderRadius: 14 }}>
+                  <Group gap={10} wrap="nowrap"><ThemeIcon size={34} radius="md" variant="light" color="violet"><IconShieldCheck size={18} /></ThemeIcon>
+                    <div><Text fz="xs" c="dark.2">Agent mandate</Text><Text fz="sm" fw={600}>Cap enforced by contract</Text></div></Group>
+                </Box>}
               </Box>
             </Grid.Col>
           </Grid>
         </Container>
       </Box>
 
-      <Box className="rule" id="assets">
-        <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Grid gutter={48} mb={40}>
-            <Grid.Col span={{ base: 12, md: 5 }}><Title order={2}>What you can sell</Title></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 7 }}><Text fz="lg" c="dark.1" maw={560}>Paste a contract address and Auction3 reads what it is. It checks that you hold it before anything goes into escrow.</Text></Grid.Col>
-          </Grid>
-          <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing={0}>
-            {ASSET_KINDS.map(({ id, label, hint }) => <Stack key={id} gap={8} py={28} pr={32} className="rule"><Text className="serif" fz={26}>{label}</Text><Text c="dark.1" fz="sm" maw={360}>{hint}</Text></Stack>)}
-          </SimpleGrid>
-          <Box className="rule" pt={32}><Anchor component={Link} href="/market?view=seller" className="link-quiet">List something</Anchor></Box>
-        </Container>
-      </Box>
+      {/* Stats */}
+      <Container size="xl" pb={{ base: 56, md: 88 }}>
+        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
+          <Stat label="Live lots" value={lots === null ? '…' : live.length} hint="On Auction3, Sepolia" accent="sage.4" />
+          <Stat label="Asset types" value={ASSET_KINDS.length} hint="NFTs to contract ownership" />
+          <Stat label="Auction formats" value={formats.length} hint="All settled onchain" />
+          <Stat label="Guardrail proofs" value="9/9" hint="Refusals recorded on Sepolia" accent="gold.3" />
+        </SimpleGrid>
+      </Container>
 
-      <Box className="rule" id="collection">
-        <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Grid gutter={48} mb={48} align="flex-end">
-            <Grid.Col span={{ base: 12, md: 7 }}><Title order={2}>The Cabinet of Curiosities</Title><Text fz="lg" c="dark.1" mt="md" maw={560}>Ten pieces, five fossils and five antiques. You can mint all ten to your wallet in one transaction and list any of them.</Text></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 5 }}><Group justify="flex-end"><Button component={Link} href="/mint" variant="outline">Mint the Cabinet</Button></Group></Grid.Col>
-          </Grid>
-          <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing={{ base: 20, md: 28 }} verticalSpacing={44}>
-            {pieces.map((piece) => <LotTile key={piece.id} piece={piece} />)}
-          </SimpleGrid>
-        </Container>
-      </Box>
+      {/* What you can sell */}
+      <Container size="xl" py={{ base: 56, md: 88 }} id="assets">
+        <SectionHeading eyebrow="On the block" title="Sell anything you hold onchain" text="Paste a contract address and Auction3 reads what it is. It checks you hold it before anything goes into escrow." action={<Button component={Link} href="/market?view=seller" variant="default" rightSection={<IconArrowRight size={16} />}>List something</Button>} />
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
+          {ASSET_KINDS.map(({ id, label, hint }) => {
+            const [Icon, color] = kindIcons[id];
+            return <Box key={id} className="card card-hover" p="lg">
+              <Group justify="space-between" align="flex-start"><ThemeIcon size={44} radius="md" variant="light" color={color}><Icon size={22} stroke={1.6} /></ThemeIcon><span className="chip mono">{standards[id]}</span></Group>
+              <Text fz={20} fw={600} mt="md">{label}</Text>
+              <Text c="dark.2" fz="sm" mt={6} lh={1.55}>{hint}</Text>
+            </Box>;
+          })}
+        </SimpleGrid>
+      </Container>
 
-      <Box className="rule" id="faq">
-        <Container size="xl" py={{ base: 64, md: 104 }}>
-          <Grid gutter={48}>
-            <Grid.Col span={{ base: 12, md: 5 }}><Title order={2}>Before you bid</Title></Grid.Col>
+      {/* Latest lots */}
+      {lots?.length > 0 && <Container size="xl" py={{ base: 56, md: 88 }}>
+        <SectionHeading eyebrow="Live now" title="Latest lots" action={<Button component={Link} href="/market" variant="default" rightSection={<IconArrowRight size={16} />}>All lots</Button>} />
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
+          {lots.slice(0, 4).map((lot) => <Anchor key={String(lot.id)} component={Link} href="/market" underline="never" c="inherit"><LiveLot lot={lot} now={now} /></Anchor>)}
+        </SimpleGrid>
+      </Container>}
+
+      {/* Formats */}
+      <Container size="xl" py={{ base: 56, md: 88 }} id="formats">
+        <SectionHeading eyebrow="Market formats" title="Five ways to run a sale" text="Every format runs onchain. What you sell stays in escrow until the sale ends, then goes to the winner, or back to you if nobody buys." action={<Button component={Link} href="/market?view=formats" variant="default" rightSection={<IconArrowRight size={16} />}>Open a sale</Button>} />
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }} spacing="md">
+          {formats.map(({ name, icon: Icon, color, text }) => <Box key={name} className="card card-hover" p="lg">
+            <ThemeIcon size={40} radius="md" variant="light" color={color}><Icon size={20} stroke={1.7} /></ThemeIcon>
+            <Text fz={19} fw={600} mt="md">{name}</Text>
+            <Text c="dark.2" fz="sm" mt={6} lh={1.55}>{text}</Text>
+          </Box>)}
+        </SimpleGrid>
+      </Container>
+
+      {/* Agents */}
+      <Container size="xl" py={{ base: 56, md: 96 }} id="agents">
+        <Box className="card" p={{ base: 24, md: 56 }} pos="relative" style={{ overflow: 'hidden' }}>
+          <Box pos="absolute" top={-160} right={-120} w={480} h={480} style={{ background: 'radial-gradient(closest-side, rgba(157,140,255,.18), transparent)' }} />
+          <Grid gutter={{ base: 40, md: 72 }} align="center" pos="relative">
+            <Grid.Col span={{ base: 12, md: 5 }}>
+              <Text className="label" c="violet.3">Governed agents</Text>
+              <Title order={2} mt={14}>Send an agent with a limit it can’t break.</Title>
+              <Text fz="lg" c="dark.1" mt={20} lh={1.55}>Your agent bids through a Bloxchain account. You sign a mandate for one lot: the highest bid and when it expires. Even if the model is wrong, four separate checks stand between it and an overspend.</Text>
+              <Group gap="md" mt={32}>
+                <Button component={Link} href="/market?view=agents" size="md" rightSection={<IconArrowRight size={16} />}>Open the agent desk</Button>
+                <Button component="a" href={proofsUrl} target="_blank" size="md" variant="default">See the onchain proofs</Button>
+              </Group>
+            </Grid.Col>
             <Grid.Col span={{ base: 12, md: 7 }}>
-              <Accordion variant="default" chevronPosition="right" styles={{ item: { borderColor: 'var(--line)' }, control: { paddingLeft: 0 }, content: { paddingLeft: 0 } }}>
-                {faqs.map(([question, answer]) => <Accordion.Item key={question} value={question}><Accordion.Control><Text fz="lg">{question}</Text></Accordion.Control><Accordion.Panel><Text c="dark.1" maw={600}>{answer}</Text></Accordion.Panel></Accordion.Item>)}
-              </Accordion>
+              <Stack gap={0} pos="relative">
+                <Box pos="absolute" left={21} top={30} bottom={30} w={2} style={{ background: 'linear-gradient(var(--violet), var(--gold), var(--live))', opacity: 0.5 }} />
+                {locks.map(({ icon: Icon, color, title, text }, index) => <Group key={title} gap="lg" wrap="nowrap" align="flex-start" py={12} pos="relative">
+                  <ThemeIcon size={44} radius="xl" variant="filled" color={color} style={{ boxShadow: '0 0 0 6px rgba(8,8,12,.9)' }}><Icon size={20} stroke={1.8} /></ThemeIcon>
+                  <Box className="card" p="md" style={{ flex: 1 }}>
+                    <Group justify="space-between"><Text fw={600}>{title}</Text><Text className="mono" fz="xs" c="dark.3">{String(index + 1).padStart(2, '0')}</Text></Group>
+                    <Text c="dark.2" fz="sm" mt={4} lh={1.5}>{text}</Text>
+                  </Box>
+                </Group>)}
+              </Stack>
             </Grid.Col>
           </Grid>
-        </Container>
-      </Box>
+        </Box>
+      </Container>
 
-      <Box className="rule">
-        <Container size="xl" py={{ base: 80, md: 140 }}>
-          <Stack align="center" ta="center" gap={36}>
-            <Title order={2} maw={760}>The sale is open.</Title>
-            <Group gap="xl"><Button component={Link} href="/market" size="lg" px={32}>View the sale</Button><Anchor component={Link} href="/mint" className="link-quiet">Mint the Cabinet</Anchor></Group>
+      {/* Collection */}
+      <Container size="xl" py={{ base: 56, md: 88 }} id="collection">
+        <SectionHeading eyebrow="The Cabinet of Curiosities" title="Ten pieces to list" text="Five fossils and five antiques. Mint all ten to your wallet in one transaction and list any of them." action={<Button component={Link} href="/mint" variant="default" rightSection={<IconArrowRight size={16} />}>Mint the Cabinet</Button>} />
+        <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="md">
+          {pieces.map((piece) => <Box key={piece.id} className="card card-hover" p={8}>
+            <Box className="zoom"><Image src={piece.image} alt={piece.title} className="lot-image" /></Box>
+            <Box px={6} pt={10} pb={4}><Text fz="sm" fw={600} lineClamp={1}>{piece.title}</Text><Text fz="xs" c="dark.2">{piece.era}</Text></Box>
+          </Box>)}
+        </SimpleGrid>
+      </Container>
+
+      {/* FAQ */}
+      <Container size="xl" py={{ base: 56, md: 88 }} id="faq">
+        <Grid gutter={48}>
+          <Grid.Col span={{ base: 12, md: 4 }}><Text className="label" c="gold.3">FAQ</Text><Title order={2} mt={14}>Before you bid</Title></Grid.Col>
+          <Grid.Col span={{ base: 12, md: 8 }}>
+            <Accordion variant="separated" radius="lg" chevronPosition="right" styles={{ item: { background: 'rgba(255,255,255,.025)', border: '1px solid var(--line)' } }}>
+              {faqs.map(([question, answer]) => <Accordion.Item key={question} value={question}><Accordion.Control><Text fw={500}>{question}</Text></Accordion.Control><Accordion.Panel><Text c="dark.1" maw={640} lh={1.6}>{answer}</Text></Accordion.Panel></Accordion.Item>)}
+            </Accordion>
+          </Grid.Col>
+        </Grid>
+      </Container>
+
+      {/* Closing call to action */}
+      <Container size="xl" py={{ base: 56, md: 96 }}>
+        <Box className="card glow-gold" p={{ base: 32, md: 72 }} pos="relative" style={{ overflow: 'hidden', textAlign: 'center' }}>
+          <Box className="grid-bg" pos="absolute" inset={0} />
+          <Stack align="center" gap={24} pos="relative">
+            <span className="eyebrow"><LiveDot />{lots === null ? 'Loading lots' : `${live.length} lots live now`}</span>
+            <Title order={2} maw={720}>The sale is open.</Title>
+            <Text c="dark.1" maw={520}>Bid yourself, or hand a lot to an agent that can only ever bid within your mandate.</Text>
+            <Group gap="md"><Button component={Link} href="/market" size="lg" rightSection={<IconArrowRight size={18} />}>View the sale</Button><Button component={Link} href="/market?view=agents" size="lg" variant="default">Set up an agent</Button></Group>
           </Stack>
-        </Container>
-      </Box>
+        </Box>
+      </Container>
     </Box>
     <SiteFooter />
   </>;

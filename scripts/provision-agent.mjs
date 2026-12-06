@@ -1,7 +1,9 @@
 // Provision a Bloxchain BasicAccount as a governed Auction3 buyer, end to end, idempotently.
-// node --env-file=.env.local scripts/provision-agent.mjs [--list-lot] [--deploy-formats]
+// node --env-file=.env.local scripts/provision-agent.mjs [--list-lot] [--formats]
 // Needs: DEPLOYER_PRIVATE_KEY (funded; also the account's broadcaster), BLOX_OWNER_PRIVATE_KEY,
 //        BLOX_RECOVERY_PRIVATE_KEY, AGENT_PRIVATE_KEY, SEPOLIA_RPC_URL, NEXT_PUBLIC_AUCTION_ADDRESS.
+// --formats also gives the LangGraph format agent (FORMAT_AGENT_PRIVATE_KEY) its own role, limited to the
+//        MarketFormats trading calls on NEXT_PUBLIC_FORMATS_ADDRESS.
 // State (account, collection, lot ids) is written to .agent-state.json (git-ignored).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
@@ -50,7 +52,16 @@ async function send(account, request) {
   return receipt;
 }
 async function call(account, address, abi, functionName, args) {
-  const { request } = await reader.simulateContract({ account, address, abi, functionName, args });
+  // Retry the dry run: right after the previous receipt, a load-balanced RPC may answer from a node a block behind
+  // (e.g. createLot seeing no approval yet). A real revert still fails after the last attempt.
+  let request;
+  for (let attempt = 0; !request; attempt++) {
+    try { ({ request } = await reader.simulateContract({ account, address, abi, functionName, args })); }
+    catch (error) {
+      if (attempt >= 6) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   const hash = await wallet(account).writeContract(request);
   const receipt = await reader.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success') throw new Error(`${functionName} reverted: ${hash}`);
@@ -97,6 +108,16 @@ const MANDATE = { signature: 'setMandate(uint256,uint128,uint64)', name: 'AUCTIO
 const bidSelector = toFunctionSelector(BID.signature);
 const mandateSelector = toFunctionSelector(MANDATE.signature);
 const agentRole = keccak256(toBytes('AUCTION3_AGENT'));
+// --formats: a second agent role for the LangGraph format agent, holding only the MarketFormats trading calls.
+const withFormats = process.argv.includes('--formats');
+const formatsAddress = env.NEXT_PUBLIC_FORMATS_ADDRESS?.trim();
+if (withFormats && (!formatsAddress || !env.FORMAT_AGENT_PRIVATE_KEY)) throw new Error('--formats needs NEXT_PUBLIC_FORMATS_ADDRESS and FORMAT_AGENT_PRIVATE_KEY');
+const FORMAT_FNS = ['takeDutch(uint256,uint128)', 'commit(uint256,bytes32)', 'reveal(uint256,uint128,bytes32)', 'order(uint256,bool,uint128,uint256)', 'pick(uint256,uint8)']
+  .map((signature) => ({ signature, name: `FORMATS_${signature.split('(')[0].toUpperCase()}` }));
+const formatSelectors = FORMAT_FNS.map((fn) => toFunctionSelector(fn.signature));
+const formatRole = keccak256(toBytes('AUCTION3_FORMAT_AGENT'));
+const formatAgent = withFormats ? privateKeyToAccount(env.FORMAT_AGENT_PRIVATE_KEY) : null;
+if (formatAgent && formatAgent.address === agent.address) throw new Error('Use a separate key for the format agent');
 
 async function assertCompleted(tx, label) {
   const receipt = await reader.waitForTransactionReceipt({ hash: tx.hash });
@@ -117,16 +138,17 @@ async function configBatch(kind, actions) {
   await assertCompleted(tx, `${kind} batch`);
 }
 
-// 3. Guard batch: register placeBid + setMandate schemas and whitelist Auction3 for both.
+// 3. Guard batch: register placeBid + setMandate schemas and whitelist Auction3 for both
+//    (and, with --formats, the MarketFormats trading calls, whitelisted for MarketFormats only).
 step('Guard: schemas and whitelist');
 const functions = await asOwner.getSupportedFunctions(owner.address);
 const guardActions = [];
 const metaActions = [TxAction.SIGN_META_REQUEST_AND_APPROVE, TxAction.EXECUTE_META_REQUEST_AND_APPROVE];
-for (const fn of [BID, MANDATE]) {
+for (const [fn, target] of [[BID, auction], [MANDATE, auction], ...(withFormats ? FORMAT_FNS.map((fn) => [fn, formatsAddress]) : [])]) {
   const selector = toFunctionSelector(fn.signature);
   if (!functions.includes(selector)) guardActions.push({ actionType: GuardConfigActionType.REGISTER_FUNCTION, data: encodeRegisterFunction(reader, defs.guard, fn.signature, fn.name, metaActions) });
   const targets = functions.includes(selector) ? await asOwner.getFunctionWhitelistTargets(selector, owner.address) : [];
-  if (!targets.map((t) => t.toLowerCase()).includes(auction.toLowerCase())) guardActions.push({ actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST, data: encodeAddTargetToWhitelist(reader, defs.guard, selector, auction) });
+  if (!targets.map((t) => t.toLowerCase()).includes(target.toLowerCase())) guardActions.push({ actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST, data: encodeAddTargetToWhitelist(reader, defs.guard, selector, target) });
 }
 if (guardActions.length) await configBatch('guard', guardActions); else console.log('  already configured');
 
@@ -145,12 +167,20 @@ const handlerSelector = G.REQUEST_AND_APPROVE_EXECUTION_SELECTOR;
 if (!roles.includes(agentRole) || !await held(agentRole, handlerSelector)) roleActions.push(grant(agentRole, handlerSelector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
 if (!await held(EngineBlox.OWNER_ROLE, mandateSelector)) roleActions.push(grant(EngineBlox.OWNER_ROLE, mandateSelector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
 for (const selector of [bidSelector, mandateSelector]) if (!await held(EngineBlox.BROADCASTER_ROLE, selector)) roleActions.push(grant(EngineBlox.BROADCASTER_ROLE, selector, [TxAction.EXECUTE_META_REQUEST_AND_APPROVE]));
+if (withFormats) {
+  if (!roles.includes(formatRole)) roleActions.push({ actionType: RoleConfigActionType.CREATE_ROLE, data: encodeCreateRole(reader, defs.rbac, 'AUCTION3_FORMAT_AGENT', 1n) });
+  const formatWallets = roles.includes(formatRole) ? await asOwner.getAuthorizedWallets(formatRole, owner.address) : [];
+  if (!formatWallets.map((w) => w.toLowerCase()).includes(formatAgent.address.toLowerCase())) roleActions.push({ actionType: RoleConfigActionType.ADD_WALLET, data: encodeAddWallet(reader, defs.rbac, formatRole, formatAgent.address) });
+  for (const selector of [...formatSelectors, handlerSelector]) if (!roles.includes(formatRole) || !await held(formatRole, selector)) roleActions.push(grant(formatRole, selector, [TxAction.SIGN_META_REQUEST_AND_APPROVE]));
+  for (const selector of formatSelectors) if (!await held(EngineBlox.BROADCASTER_ROLE, selector)) roleActions.push(grant(EngineBlox.BROADCASTER_ROLE, selector, [TxAction.EXECUTE_META_REQUEST_AND_APPROVE]));
+}
 if (roleActions.length) await configBatch('role', roleActions); else console.log('  already configured');
 
 // 5. Readiness: the SDK names any missing row.
 step('Flow readiness');
-for (const [selector, signer] of [[bidSelector, agentRole], [mandateSelector, EngineBlox.OWNER_ROLE]]) {
-  const readiness = await flowReadiness(asOwner, { selector, targets: [auction], accountAddress: account, roles: [
+const flowChecks = [[bidSelector, agentRole, auction], [mandateSelector, EngineBlox.OWNER_ROLE, auction], ...(withFormats ? formatSelectors.map((selector) => [selector, formatRole, formatsAddress]) : [])];
+for (const [selector, signer, target] of flowChecks) {
+  const readiness = await flowReadiness(asOwner, { selector, targets: [target], accountAddress: account, roles: [
     { role: signer, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
     { role: EngineBlox.BROADCASTER_ROLE, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
   ] });
@@ -159,6 +189,10 @@ for (const [selector, signer] of [[bidSelector, agentRole], [mandateSelector, En
 }
 if (!await held(agentRole, handlerSelector)) throw new Error('The agent role cannot sign requestAndApproveExecution');
 console.log('  agent role may sign requestAndApproveExecution ✓');
+if (withFormats) {
+  if (!await held(formatRole, handlerSelector)) throw new Error('The format agent role cannot sign requestAndApproveExecution');
+  console.log(`  format agent role (${formatAgent.address}) may sign requestAndApproveExecution ✓`);
+}
 
 // 6. Optional: a fresh Cabinet collection and an open lot for the agent to bid on.
 if (process.argv.includes('--list-lot')) {

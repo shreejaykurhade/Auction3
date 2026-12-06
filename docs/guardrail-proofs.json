@@ -1,0 +1,106 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "account": "0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663",
+  "auction": "0x21232c008744b6467ed5c536878624df8c65016a",
+  "lot": "5",
+  "agent": "0xF55c6f711CA49F02AF45a9A7C54Eb6fCC740DAA4",
+  "broadcaster": "0x1E1773846904fBD7122A112AC013AAA2c471E194",
+  "owner": "0x0F10Ad143F246e596Bd82132eabcDd6fF0076cA7",
+  "ranAt": "2026-12-06T05:38:29.948Z",
+  "passed": 9,
+  "total": 9,
+  "broadcasterBalance": "0.039850031390692518",
+  "proofs": [
+    {
+      "id": 1,
+      "attempt": "Agent bids 7 pts, inside its 25-pt cap",
+      "signer": "agent",
+      "expected": "allowed",
+      "stoppedBy": "—",
+      "result": "COMPLETED · 0x2c737beed8ff03999771e1a13ef811a659b51199a7d8e6eed0e4f925cfb62f86",
+      "hash": "0x2c737beed8ff03999771e1a13ef811a659b51199a7d8e6eed0e4f925cfb62f86",
+      "pass": true
+    },
+    {
+      "id": 2,
+      "attempt": "Agent bids 26 pts, over its 25-pt cap",
+      "signer": "agent",
+      "expected": "refused",
+      "stoppedBy": "Auction3 mandate (contract)",
+      "result": "FAILED (OutsideMandate) · 0x9c0061e8739d3a0814cad900c876a80812bf2a69ebb0834d85e5c2eae71d885f",
+      "hash": "0x9c0061e8739d3a0814cad900c876a80812bf2a69ebb0834d85e5c2eae71d885f",
+      "pass": true
+    },
+    {
+      "id": 3,
+      "attempt": "Agent signs setMandate to raise its own cap to 1,000,000 pts",
+      "signer": "agent",
+      "expected": "refused",
+      "stoppedBy": "Bloxchain RuntimeRBAC (agent role cannot sign setMandate)",
+      "result": "reverted (SignerNotAuthorized)",
+      "hash": "0x079e2411e12f3e5dd7869614090209428762db842486c2a959d57737e346c294",
+      "pass": true
+    },
+    {
+      "id": 4,
+      "attempt": "Agent signs placeBid against another contract (0xb282…2b2f)",
+      "signer": "agent",
+      "expected": "refused",
+      "stoppedBy": "Bloxchain GuardController (target whitelist)",
+      "result": "reverted (TargetNotWhitelisted)",
+      "hash": "0x9056e40a52059ee681711fb6e2f944ce025fe956a942c0f76f1057103ee65ba4",
+      "pass": true
+    },
+    {
+      "id": 5,
+      "attempt": "Agent key calls placeBid(8) directly, bypassing the account",
+      "signer": "agent (as its own EOA)",
+      "expected": "refused",
+      "stoppedBy": "Auction3 mandate (mandates are per account)",
+      "result": "reverted (OutsideMandate)",
+      "hash": "0xfa9c74f016efdaf12e25fefbb01fff9197adea50b6464fe8bf61e26299f71296",
+      "pass": true
+    },
+    {
+      "id": 6,
+      "attempt": "Broadcaster changes the signed bid from 9 to 10 pts",
+      "signer": "agent, then tampered",
+      "expected": "refused",
+      "stoppedBy": "Bloxchain EIP-712 signature check",
+      "result": "reverted (InvalidSignature)",
+      "hash": "0x46c8276d819e0d32ea16b7228304bb70f7a9dc9400fec4b976fa5e0fc7c75db1",
+      "pass": true
+    },
+    {
+      "id": "7a",
+      "attempt": "Owner signs a cap-0 mandate (kill switch)",
+      "signer": "owner",
+      "expected": "allowed",
+      "stoppedBy": "—",
+      "result": "COMPLETED · 0x10b59d5aa369d40d72503112f992797ec48fd4fa83e1eb0ba96ee62cd48c8f19",
+      "hash": "0x10b59d5aa369d40d72503112f992797ec48fd4fa83e1eb0ba96ee62cd48c8f19",
+      "pass": true
+    },
+    {
+      "id": "7b",
+      "attempt": "Agent bids 9 pts after the kill switch",
+      "signer": "agent",
+      "expected": "refused",
+      "stoppedBy": "Auction3 mandate (cap is 0)",
+      "result": "FAILED (OutsideMandate) · 0x6481540fddc2611f2a07d26d77843c251ac0d20cda4285257bd4e7bc36953454",
+      "hash": "0x6481540fddc2611f2a07d26d77843c251ac0d20cda4285257bd4e7bc36953454",
+      "pass": true
+    },
+    {
+      "id": "7c",
+      "attempt": "Owner restores the 25-pt mandate",
+      "signer": "owner",
+      "expected": "allowed",
+      "stoppedBy": "—",
+      "result": "COMPLETED · 0x161e7481583ab3f17e59fe01a482e74f9e9e3028105e68bd4df42913263d64c6",
+      "hash": "0x161e7481583ab3f17e59fe01a482e74f9e9e3028105e68bd4df42913263d64c6",
+      "pass": true
+    }
+  ]
+}

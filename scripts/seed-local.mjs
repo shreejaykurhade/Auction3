@@ -1,6 +1,9 @@
-// Seeds a local Sepolia-id chain (Hardhat node on 127.0.0.1:18546) with one listing of every asset
-// type, so the UI can be checked without spending testnet ETH. Prints the env vars to point the site at it.
-import { createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
+// Seeds a Sepolia-id chain with one listing of every asset type and every market format. By default it targets a
+// local Hardhat node on 127.0.0.1:18546 and signs with its unlocked account, so the UI can be checked without
+// spending testnet ETH. With SEED_PRIVATE_KEY and LOCAL_RPC set it seeds live Sepolia instead; SEED_HOURS
+// stretches the lot durations. Prints the env vars to point the site at it.
+import { createPublicClient, createWalletClient, encodeFunctionData, http, nonceManager, parseAbi, parseUnits } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { STANDARD, emptyAsset } from '../lib/assets.js';
 import { auctionAbi } from '../lib/auction.js';
@@ -8,9 +11,13 @@ import { compileContracts } from '../lib/compile.mjs';
 import { formatsAbi } from '../lib/formats.js';
 
 const rpc = process.env.LOCAL_RPC ?? 'http://127.0.0.1:18546';
-const reader = createPublicClient({ chain: sepolia, transport: http(rpc) });
-const wallet = createWalletClient({ chain: sepolia, transport: http(rpc) });
-const [seller] = await wallet.getAddresses();
+const transport = http(rpc, { timeout: Number(process.env.RPC_TIMEOUT_MS ?? 90_000) });
+const reader = createPublicClient({ chain: sepolia, transport });
+const key = process.env.SEED_PRIVATE_KEY?.trim();
+const wallet = createWalletClient({ chain: sepolia, transport, account: key ? privateKeyToAccount(key, { nonceManager }) : undefined });
+const signer = key ? wallet.account : (await wallet.getAddresses())[0];
+const seller = key ? signer.address : signer;
+const hours = BigInt(process.env.SEED_HOURS ?? '1');
 
 const mocks = `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
@@ -29,16 +36,33 @@ contract LendingPool is Ownable { constructor() Ownable(msg.sender) {} }
 contract FeeRouter is Ownable { constructor() Ownable(msg.sender) {} }`;
 const out = compileContracts(['Auction3', 'MarketFormats', 'ItemReceipts'], { extra: { 'Mocks.sol': mocks } });
 
+// Estimate each transaction and add 25%: Glamsterdam Sepolia reprices storage and code deposits, so fixed limits go stale.
+// Retry: right after a receipt, a load-balanced public RPC can answer from a node that hasn't seen that block yet.
+async function gasFor(request) {
+  for (let attempt = 0; ; attempt++) {
+    try { return (await reader.estimateGas({ account: seller, ...request })) * 5n / 4n; }
+    catch (error) {
+      if (attempt >= 6) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
 async function send(to, abi, functionName, args) {
-  const hash = await wallet.sendTransaction({ account: seller, to, data: encodeFunctionData({ abi, functionName, args }), gas: 6_000_000n });
+  const data = encodeFunctionData({ abi, functionName, args });
+  const hash = await wallet.sendTransaction({ account: signer, to, data, gas: await gasFor({ to, data }) });
   const receipt = await reader.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success') throw new Error(`${functionName} reverted`);
+  if (receipt.status !== 'success') throw new Error(`${functionName} reverted: ${hash}`);
+  if (key) console.error(`  ${functionName} ✓ ${hash}`);
   return receipt;
 }
 async function deploy(file, name, args = '') {
   const c = out[file][name];
-  const hash = await wallet.sendTransaction({ account: seller, data: `0x${c.evm.bytecode.object}${args}`, gas: 15_000_000n });
-  return (await reader.waitForTransactionReceipt({ hash })).contractAddress;
+  const data = `0x${c.evm.bytecode.object}${args}`;
+  const hash = await wallet.sendTransaction({ account: signer, data, gas: await gasFor({ data }) });
+  const receipt = await reader.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`${name} deployment reverted: ${hash}`);
+  if (key) console.error(`  ${name} ✓ ${receipt.contractAddress}`);
+  return receipt.contractAddress;
 }
 
 const auction = await deploy('Auction3.sol', 'Auction3');
@@ -65,23 +89,23 @@ await send(vault, erc20, 'deposit', [parseUnits('5000', 18), seller]);
 // Auction floor (English): a physical item, tokenized stock, a domain NFT, a contract.
 await send(receipts, receiptsAbi, 'issue', ['1968 Omega Seamaster 300', 'Steel case, original bracelet, box and papers.', '', 'Serviced 2025, light wear on the bezel', 'Insured courier from Lisbon, or pickup']);
 await send(receipts, erc721, 'approve', [auction, 1n]);
-await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC721, token: receipts, id: 1n, amount: 1n }, '[Physical] 1968 Omega Seamaster 300', 3600n, 10n, 1n]);
+await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC721, token: receipts, id: 1n, amount: 1n }, '[Physical] 1968 Omega Seamaster 300', 3600n * hours, 10n, 1n]);
 await send(stock, erc20, 'approve', [auction, parseUnits('25', 18)]);
-await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC20, token: stock, id: 0n, amount: parseUnits('25', 18) }, '25 xAAPL', 3600n, 20n, 2n]);
+await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC20, token: stock, id: 0n, amount: parseUnits('25', 18) }, '25 xAAPL', 3600n * hours, 20n, 2n]);
 await send(domains, erc721, 'approve', [auction, 7n]);
-await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC721, token: domains, id: 7n, amount: 1n }, 'auction.eth', 3600n, 5n, 1n]);
+await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.ERC721, token: domains, id: 7n, amount: 1n }, 'auction.eth', 3600n * hours, 5n, 1n]);
 await send(auction, auctionAbi, 'reserveOwnership', [pool]);
 await send(pool, ownable, 'transferOwnership', [auction]);
-await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.Ownership, token: pool, id: 0n, amount: 1n }, 'Lending pool: owner rights', 7200n, 50n, 5n]);
+await send(auction, auctionAbi, 'createLot', [{ standard: STANDARD.Ownership, token: pool, id: 0n, amount: 1n }, 'Lending pool: owner rights', 7200n * hours, 50n, 5n]);
 
 // Formats: Dutch vault shares, sealed contract, batch tickets, a question.
 await send(vault, erc20, 'approve', [formats, parseUnits('1000', 18)]);
-await send(formats, formatsAbi, 'open', [0, '1,000 tyUSD vault shares', { standard: STANDARD.ERC20, token: vault, id: 0n, amount: parseUnits('1000', 18) }, 3600n, 0n, 120n, 30n]);
+await send(formats, formatsAbi, 'open', [0, '1,000 tyUSD vault shares', { standard: STANDARD.ERC20, token: vault, id: 0n, amount: parseUnits('1000', 18) }, 3600n * hours, 0n, 120n, 30n]);
 await send(formats, formatsAbi, 'reserveOwnership', [router]);
 await send(router, ownable, 'transferOwnership', [formats]);
-await send(formats, formatsAbi, 'open', [1, 'Fee router: owner rights', { standard: STANDARD.Ownership, token: router, id: 0n, amount: 1n }, 3600n, 1800n, 0n, 40n]);
+await send(formats, formatsAbi, 'open', [1, 'Fee router: owner rights', { standard: STANDARD.Ownership, token: router, id: 0n, amount: 1n }, 3600n * hours, 1800n, 0n, 40n]);
 await send(tickets, erc1155, 'setApprovalForAll', [formats, true]);
-await send(formats, formatsAbi, 'open', [2, 'Devcon 2027 passes, 2 per order', { standard: STANDARD.ERC1155, token: tickets, id: 1n, amount: 2n }, 3600n, 0n, 0n, 0n]);
+await send(formats, formatsAbi, 'open', [2, 'Devcon 2027 passes, 2 per order', { standard: STANDARD.ERC1155, token: tickets, id: 1n, amount: 2n }, 3600n * hours, 0n, 0n, 0n]);
 await send(formats, formatsAbi, 'order', [3n, true, 30n, 0n]);
 await send(formats, formatsAbi, 'open', [3, 'Will the Omega clear 40 points? | Yes | No', emptyAsset, 86400n, 0n, 0n, 0n]);
 
