@@ -25,6 +25,17 @@ const BIDS = [
 const HAMMER = 6.1;
 const SETTLE = { start: 6.4, end: 7.5 };
 
+const EVENTS = [
+  { t: 0, text: 'Lot 0428 opens · reserve 10 pts' },
+  { t: 1.4, text: '0x3f…a1 bids 12' },
+  { t: 2.4, text: 'agent · steady bids 15' },
+  { t: 3.4, text: '0xd2…04 bids 18' },
+  { t: 4.1, text: 'agent · cap 20 bids 21 · refused by its mandate', gold: true },
+  { t: 5.5, text: 'agent · steady bids 22' },
+  { t: 6.1, text: 'Hammer · sold for 22 pts' },
+  { t: 7.5, text: 'Settled to agent · steady · 0 ETH', gold: true },
+];
+
 const LOT_X = 236;
 const GATE_X = 214;
 const pathFor = (y) => `M 78 ${y} C 150 ${y}, 160 150, ${LOT_X} 150`;
@@ -68,12 +79,38 @@ export function BidFlow() {
   const winnerGlow = flashes([SETTLE.end], 0.9, 1.4);
   const gateFlash = flashes([blocked.end], 1, 0.9);
   const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
+  // Each event is the current line until the next one, then the dimmer line below it until the one after.
+  const nextT = (i) => (i + 1 < EVENTS.length ? EVENTS[i + 1].t : CYCLE);
+  const log = EVENTS.flatMap((e, i) => {
+    const current = visible(e.t, nextT(i));
+    const prevWindow = i + 1 < EVENTS.length ? visible(nextT(i), nextT(i + 1)) : visible(0, EVENTS[1].t);
+    return [{ key: `c${i}`, e, y: -34, ...current, current: true }, { key: `p${i}`, e, y: -12, ...prevWindow, current: false }];
+  });
 
-  return <svg viewBox="-50 0 590 302" width="100%" role="img" aria-label="A live auction: bidders and agents send bids to a lot, the mandate cap stops an agent's bid over its limit, and the lot settles to the winner." style={{ display: 'block', overflow: 'visible' }}>
+  return <svg viewBox="-50 -96 590 398" width="100%" role="img" aria-label="A live auction: bidders and agents send bids to a lot, the mandate cap stops an agent's bid over its limit, and the lot settles to the winner." style={{ display: 'block', overflow: 'visible' }}>
     <defs>
       {BIDDERS.map((b) => <path key={b.id} id={`bf-path-${b.id}`} d={pathFor(b.y)} />)}
       <path id="bf-settle" d={`M ${LOT_X + 130} 150 L 470 150`} />
     </defs>
+
+    {/* live header and event log */}
+    <circle cx="-44" cy="-80" r="3.5" fill="var(--gold)">
+      <animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="-44" cy="-80" r="3.5" fill="none" stroke="var(--gold)">
+      <animate attributeName="r" values="3.5;10" dur="1.6s" repeatCount="indefinite" />
+      <animate attributeName="opacity" values=".6;0" dur="1.6s" repeatCount="indefinite" />
+    </circle>
+    <text x="-32" y="-76.5" fontSize="10" letterSpacing=".14em" fill="var(--gold)" style={mono}>LIVE</text>
+    <text x="536" y="-76.5" textAnchor="end" fontSize="10" fill="var(--muted)" style={mono}>English auction · Sepolia</text>
+    <line x1="-50" y1="-62" x2="540" y2="-62" stroke="var(--line)" />
+    {log.map(({ key, e, y, values, keyTimes, current }) => <g key={key} opacity="0">
+      <text x="-50" y={y} fontSize={current ? 14 : 11.5} fill={current ? (e.gold ? 'var(--gold)' : 'var(--ivory)') : 'var(--muted)'} fillOpacity={current ? 1 : 0.7} style={mono}>
+        <tspan fill="var(--gold)">{current ? '› ' : '  '}</tspan>{e.text}
+      </text>
+      <animate attributeName="opacity" {...loop} values={values} keyTimes={keyTimes} />
+    </g>)}
+    <line x1="-50" y1="6" x2="540" y2="6" stroke="var(--line)" />
 
     {/* wires */}
     <g fill="none" stroke="var(--line)" strokeWidth="1">
