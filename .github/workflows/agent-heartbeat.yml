@@ -1,0 +1,16 @@
+# Keeps the bidding agent going when nobody has the agent desk open: every 5 minutes it asks the site to check
+# each lot that has a budget and bid over the highest bid if the agent was outbid. The budget onchain caps it.
+name: Agent heartbeat
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run one agent check
+        run: curl -fsS -X POST --max-time 90 "${AGENT_SITE:-https://auction3.vercel.app}/api/agent/tick"
+        env:
+          AGENT_SITE: ${{ vars.AGENT_SITE }}
