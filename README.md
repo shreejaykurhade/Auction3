@@ -48,6 +48,7 @@ She has two bad choices: **stay up all night refreshing the page**, or **hand he
 | | |
 |---|---|
 | 🤖 **Hire a bidding agent** | Pick a lot, set a budget in points, press **Start agent**. It outbids rivals by the minimum step until it wins or reaches your budget. |
+| ⚔️ **Agents compete** | Each operator picks their own agent (Agent A or Agent B), each a separate Bloxchain account with its own onchain budget. They outbid each other until one reaches its budget. |
 | 🛑 **Stop it any time** | **Stop agent** sets the budget to 0. That's the kill switch, and the contract enforces it. |
 | 🌐 **It bids while you're away** | The server runs the agent, and a heartbeat every 5 minutes keeps it bidding with the page closed. |
 | 🧾 **Sell anything onchain** | NFTs, ERC-1155 editions, ERC-20 tokens, ERC-4626 vault shares, contract ownership, and physical items backed by an onchain receipt. |
@@ -117,7 +118,8 @@ Assets are held in escrow by **AssetEscrow** (inherited by Auction3 and MarketFo
 
 | Role | Key | What it may do |
 |---|---|---|
-| **Account** | [`0x323A…c77E`](https://sepolia.etherscan.io/address/0x323Abcb6bf2B3F9A03997D66a455409F970Ac77E) | The Bloxchain BasicAccount the agent bids from |
+| **Agent A account** | [`0x323A…c77E`](https://sepolia.etherscan.io/address/0x323Abcb6bf2B3F9A03997D66a455409F970Ac77E) | A Bloxchain BasicAccount one operator's agent bids from |
+| **Agent B account** | [`0x6781…5A77`](https://sepolia.etherscan.io/address/0x6781A84cBcBFAEd67EB3256fDC4B66a6Ba8d5A77) | A second BasicAccount with the same roles, so two operators' agents bid against each other |
 | Owner | [`0xAE31…A72C`](https://sepolia.etherscan.io/address/0xAE31193a82089b062eD945796191CF4A8CBCA72C) | Configure roles and whitelists, sign budgets |
 | Broadcaster | [`0x8Add…366D`](https://sepolia.etherscan.io/address/0x8Add7292afe1392B0bDBdc49359a55674b2d366D) | Submit signed requests and pay gas; can't change them |
 | Recovery | [`0xBdEd…5a5F`](https://sepolia.etherscan.io/address/0xBdEd8786b356D399B5dae66DC8Cb628540ee5a5F) | Recover ownership behind the 1-day timelock |
