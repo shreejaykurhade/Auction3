@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http } from 'viem';
 import { sepolia } from 'viem/chains';
 import { auctionAbi, displayLotTitle } from '../lib/auction';
-import { governedAccount } from '../lib/governance';
+import { agentAccounts, agentLabel } from '../lib/governance';
 import { fromJson, toJson } from '../lib/json';
 import { useSession } from './ui/session';
 
@@ -46,8 +46,16 @@ export default function AgentDesk({ lots, now }) {
   const [log, setLog] = useState([]);
   const [version, setVersion] = useState(0);
   const lot = open.find((entry) => String(entry.id) === lotId) ?? open[0];
-  const agentAccount = server?.account ?? governedAccount;
   const operator = Boolean(account) && role === 'agent';
+  // Each operator runs their own agent account (Agent A, Agent B, ...), remembered per operator in this browser.
+  const [agentAccount, setAgentAccount] = useState(agentAccounts[0].address);
+  useEffect(() => {
+    const saved = account && localStorage.getItem(`auction3.agent.pick.${account.toLowerCase()}`);
+    setAgentAccount(agentAccounts.find((entry) => same(entry.address, saved))?.address ?? agentAccounts[0].address);
+  }, [account]);
+  const pickAgent = (value) => { setAgentAccount(value); if (account) localStorage.setItem(`auction3.agent.pick.${account.toLowerCase()}`, value); };
+  const myLabel = agentLabel(agentAccount) ?? 'the agent';
+  const runKey = (id) => `${agentAccount.toLowerCase()}:${id}`;
 
   useEffect(() => { setRuns(loadRuns()); api('/api/agent/run').then(setServer).catch((error) => setServer({ ready: false, reason: error.message })); }, []);
   const saveRuns = (next) => { setRuns(next); localStorage.setItem(STORAGE, JSON.stringify(next)); };
@@ -64,20 +72,22 @@ export default function AgentDesk({ lots, now }) {
   // While this page is open, the agent checks each running lot and bids when it has been outbid.
   const ticking = useRef(false);
   useEffect(() => {
-    const ids = Object.keys(runs);
-    if (!ids.length || !server?.ready) return undefined;
+    const keys = Object.keys(runs).filter((key) => key.includes(':'));
+    if (!keys.length || !server?.ready) return undefined;
     async function step() {
       if (ticking.current) return;
       ticking.current = true;
-      for (const id of ids) {
+      for (const key of keys) {
+        const [agent, id] = key.split(':');
+        const who = agentLabel(agent) ?? 'Agent';
         try {
-          const { step: result } = await api('/api/agent/run', { action: 'tick', lot: id, strategy: runs[id].strategy });
-          if (result.acted) note({ lot: id, text: result.reason, hash: result.hash, tone: 'bid' });
+          const { step: result } = await api('/api/agent/run', { action: 'tick', lot: id, account: agent, strategy: runs[key].strategy });
+          if (result.acted) note({ lot: id, text: `${who}: ${result.reason}`, hash: result.hash, tone: 'bid' });
           else if (/closed|expired|No budget|exceeds/i.test(result.reason)) {
-            note({ lot: id, text: result.reason === 'The next bid exceeds the cap' ? `Stopped: the next bid would be over the ${result.cap} pt budget` : `Stopped: ${result.reason.toLowerCase()}`, tone: 'stop' });
-            const next = { ...loadRuns() }; delete next[id]; saveRuns(next);
+            note({ lot: id, text: `${who}: ${result.reason === 'The next bid exceeds the cap' ? `stopped, the next bid would be over the ${result.cap} pt budget` : `stopped, ${result.reason.toLowerCase()}`}`, tone: 'stop' });
+            const next = { ...loadRuns() }; delete next[key]; saveRuns(next);
           }
-        } catch (error) { note({ lot: id, text: error.message, tone: 'error' }); }
+        } catch (error) { note({ lot: id, text: `${who}: ${error.message}`, tone: 'error' }); }
       }
       ticking.current = false;
       setVersion((value) => value + 1);
@@ -107,15 +117,15 @@ export default function AgentDesk({ lots, now }) {
     try {
       const id = String(lot.id);
       if (server?.ownerOnServer) {
-        const result = await api('/api/agent/run', { action: 'budget', lot: id, cap, strategy });
-        note({ lot: id, text: cap === 0 ? 'Budget set to 0: the agent stopped' : `Budget set to ${cap} pts`, hash: result.budget.hash, tone: 'set' });
-        if (result.step) note({ lot: id, text: result.step.reason, hash: result.step.hash, tone: result.step.acted ? 'bid' : 'wait' });
+        const result = await api('/api/agent/run', { action: 'budget', lot: id, account: agentAccount, cap, strategy });
+        note({ lot: id, text: cap === 0 ? `${myLabel}: budget set to 0, stopped` : `${myLabel}: budget set to ${cap} pts`, hash: result.budget.hash, tone: 'set' });
+        if (result.step) note({ lot: id, text: `${myLabel}: ${result.step.reason}`, hash: result.step.hash, tone: result.step.acted ? 'bid' : 'wait' });
       } else {
         const result = await signInWallet(cap);
         note({ lot: id, text: cap === 0 ? 'Budget set to 0: the agent stopped' : `Budget set to ${cap} pts`, hash: result.hash, tone: 'set' });
       }
       const next = { ...loadRuns() };
-      if (cap === 0) delete next[id]; else next[id] = { strategy, cap };
+      if (cap === 0) delete next[runKey(id)]; else next[runKey(id)] = { strategy, cap };
       saveRuns(next);
       notifications.update({ id: 'agent', loading: false, color: 'sage', title: cap === 0 ? 'Agent stopped' : 'Agent running', message: cap === 0 ? 'It will not bid again on this lot.' : `It bids over the highest bid, up to ${cap} pts.`, autoClose: 6000 });
       setVersion((value) => value + 1);
@@ -125,7 +135,7 @@ export default function AgentDesk({ lots, now }) {
   }
 
   const active = mandate && mandate.cap > 0n && mandate.expiry > now;
-  const running = lot && runs[String(lot.id)] && active;
+  const running = lot && runs[runKey(lot.id)] && active;
   const leading = lot && same(lot.leader, agentAccount);
   const nextBid = lot ? (lot.high === 0n ? lot.reserve : lot.high + lot.increment) : 0n;
 
@@ -146,7 +156,10 @@ export default function AgentDesk({ lots, now }) {
     <Grid.Col span={{ base: 12, md: 7 }}>
       <Stack gap="lg">
         {server && !server.ready && <Text fz="sm" c="red.4">The agent can’t run on this server: {server.reason}</Text>}
-        {open.length ? <Select label="Lot" size="md" allowDeselect={false} value={lot ? String(lot.id) : null} onChange={setLotId} data={open.map((entry) => ({ value: String(entry.id), label: `Lot ${String(entry.id).padStart(3, '0')} · ${displayLotTitle(entry.title)}${runs[String(entry.id)] ? ' · agent running' : ''}` }))} />
+        {agentAccounts.length > 1 && <div><Text fz="sm" mb={8}>Your agent</Text>
+          <SegmentedControl fullWidth value={agentAccount} onChange={pickAgent} data={agentAccounts.map((entry) => ({ value: entry.address, label: `${entry.label} · ${short(entry.address)}` }))} styles={{ root: { background: 'var(--paper-deep)' } }} />
+          <Text fz="sm" c="dark.2" mt={8}>Each agent is its own Bloxchain account with its own budgets. Pick a different one from the other operator and the two agents bid against each other.</Text></div>}
+        {open.length ? <Select label="Lot" size="md" allowDeselect={false} value={lot ? String(lot.id) : null} onChange={setLotId} data={open.map((entry) => ({ value: String(entry.id), label: `Lot ${String(entry.id).padStart(3, '0')} · ${displayLotTitle(entry.title)}${runs[runKey(entry.id)] ? ' · agent running' : ''}` }))} />
           : <Text c="dark.2">No lots are open right now. When a seller opens one, you can send the agent after it here.</Text>}
         <Grid>
           <Grid.Col span={6}><NumberInput label="Budget (points)" size="md" min={1} max={1000000} allowDecimal={false} value={budget} onChange={(value) => setBudget(Number(value) || 1)} /></Grid.Col>
@@ -156,10 +169,10 @@ export default function AgentDesk({ lots, now }) {
           <Text fz="sm" c="dark.2" mt={8}>{strategies.find((entry) => entry.value === strategy).text}</Text></div>
 
         {lot && <Table fz="sm" verticalSpacing={9} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>
-          <Table.Tr><Table.Td c="dark.2">Highest bid</Table.Td><Table.Td ta="right">{lot.high ? <>{`${lot.high} pts, `}{leading ? 'held by the agent' : <span className="chain-address">{short(lot.leader)}</span>}</> : `No bids (opening bid ${lot.reserve} pts)`}</Table.Td></Table.Tr>
+          <Table.Tr><Table.Td c="dark.2">Highest bid</Table.Td><Table.Td ta="right">{lot.high ? <>{`${lot.high} pts, `}{leading ? `held by ${myLabel} (yours)` : agentLabel(lot.leader) ? `held by ${agentLabel(lot.leader)}` : <span className="chain-address">{short(lot.leader)}</span>}</> : `No bids (opening bid ${lot.reserve} pts)`}</Table.Td></Table.Tr>
           <Table.Tr><Table.Td c="dark.2">Budget onchain</Table.Td><Table.Td ta="right">{mandate === null ? '…' : active ? `${mandate.cap} pts` : mandate.cap === 0n && mandate.expiry > now ? 'Stopped' : 'None'}</Table.Td></Table.Tr>
-          <Table.Tr><Table.Td c="dark.2">Agent</Table.Td><Table.Td ta="right">{running ? <Text span fz="sm" c="sage.4">{`Running, ${runs[String(lot.id)].strategy}`}</Text> : active ? 'Budget set, not watched from this browser' : 'Idle'}</Table.Td></Table.Tr>
-          <Table.Tr><Table.Td c="dark.2">Agent account</Table.Td><Table.Td ta="right"><Anchor href={`https://sepolia.etherscan.io/address/${agentAccount}`} target="_blank" className="chain-address" c="dark.0">{agentAccount.slice(0, 10)}…{agentAccount.slice(-6)}</Anchor></Table.Td></Table.Tr>
+          <Table.Tr><Table.Td c="dark.2">Agent</Table.Td><Table.Td ta="right">{running ? <Text span fz="sm" c="sage.4">{`Running, ${runs[runKey(lot.id)].strategy}`}</Text> : active ? 'Budget set, not watched from this browser' : 'Idle'}</Table.Td></Table.Tr>
+          <Table.Tr><Table.Td c="dark.2">{`${myLabel} account`}</Table.Td><Table.Td ta="right"><Anchor href={`https://sepolia.etherscan.io/address/${agentAccount}`} target="_blank" className="chain-address" c="dark.0">{agentAccount.slice(0, 10)}…{agentAccount.slice(-6)}</Anchor></Table.Td></Table.Tr>
           <Table.Tr><Table.Td c="dark.2">Payment per bid</Table.Td><Table.Td ta="right">x402, 0 Sepolia ETH (gas only)</Table.Td></Table.Tr>
           <Table.Tr><Table.Td c="dark.2">Identity (ERC-8004)</Table.Td><Table.Td ta="right">{AGENT_ID && <><Anchor href={`https://sepolia.etherscan.io/nft/${IDENTITY_REGISTRY}/${AGENT_ID}`} target="_blank" c="dark.0">{`Agent #${AGENT_ID}`}</Anchor>{' · '}</>}<Anchor href="/api/agent/card" target="_blank" className="link-quiet">Registration card</Anchor></Table.Td></Table.Tr>
         </Table.Tbody></Table>}
@@ -167,7 +180,7 @@ export default function AgentDesk({ lots, now }) {
         <Group gap="sm">
           <Button size="md" loading={busy === 'start'} disabled={!lot || Boolean(busy) || (server && !server.ready)} onClick={() => start(budget)}>{!operator ? 'Sign in as agent operator' : running ? `Change budget to ${budget} pts` : `Start agent, up to ${budget} pts`}</Button>
           {active && operator && <Button size="md" variant="default" loading={busy === 'stop'} disabled={Boolean(busy)} onClick={() => start(0)}>Stop agent</Button>}
-          {lot && active && !running && operator && <Anchor component="button" className="link-quiet" fz="sm" onClick={() => saveRuns({ ...loadRuns(), [String(lot.id)]: { strategy, cap: Number(mandate.cap) } })}>Watch this lot from this browser</Anchor>}
+          {lot && active && !running && operator && <Anchor component="button" className="link-quiet" fz="sm" onClick={() => saveRuns({ ...loadRuns(), [runKey(lot.id)]: { strategy, cap: Number(mandate.cap) } })}>Watch this lot from this browser</Anchor>}
         </Group>
         <Text fz="xs" c="dark.2">{server?.ownerOnServer ? 'Starting records your budget on the agent’s account; no wallet signature needed.' : 'Starting asks the account owner’s wallet to sign the budget.'} The agent checks every few seconds while this page is open, and a scheduled check keeps it bidding when it’s closed. Its bids appear on the auction floor, marked “agent”.</Text>
 

@@ -4,3 +4,4 @@
 .agent-state.json
 .agent-salts.json
 .catalogue-state.json
+.agent-state-*.json

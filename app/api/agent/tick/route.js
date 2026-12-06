@@ -13,8 +13,8 @@ async function run(request) {
   const setup = agentSetup();
   if (!setup.ready) return new Response(toJson({ ok: false, reason: setup.reason }), { status: 503, headers: { 'content-type': 'application/json' } });
   const steps = [];
-  for (const id of await lotsWithBudget(setup)) {
-    try { steps.push(await serial(() => tick(setup, id, 'steady', { origin }))); } catch (error) { steps.push({ lot: id, acted: false, error: error.shortMessage ?? error.message }); }
+  for (const { id, account } of await lotsWithBudget(setup)) {
+    try { steps.push(await serial(() => tick(setup, id, 'steady', { origin, account }))); } catch (error) { steps.push({ lot: id, account, acted: false, error: error.shortMessage ?? error.message }); }
   }
   return new Response(toJson({ ok: true, steps }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }

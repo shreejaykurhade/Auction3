@@ -40,7 +40,8 @@ const OUTER_GAS = 4_000_000n;
 const wallet = (account) => createWalletClient({ chain: sepolia, transport, account });
 const network = resolveOfficialNetwork(official, sepolia.id);
 const defs = { guard: network.contracts.GuardControllerDefinitions.address, rbac: network.contracts.RuntimeRBACDefinitions.address };
-const stateFile = new URL('../.agent-state.json', import.meta.url);
+// AGENT_STATE_FILE keeps a second account's state apart (e.g. BLOX_INDEX=1 AGENT_STATE_FILE=.agent-state-b.json).
+const stateFile = new URL(`../${env.AGENT_STATE_FILE ?? '.agent-state.json'}`, import.meta.url);
 const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
 const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2));
 const step = (text) => console.log(`\n▶ ${text}`);
