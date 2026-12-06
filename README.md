@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>🔨 Auction3</h1>
+<h1>💸 Auction3</h1>
 
 <h3><b>Send an AI agent to the auction. Keep your keys.</b></h3>
 
