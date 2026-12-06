@@ -25,7 +25,7 @@ export default function MintPass() {
       const [account] = await wallet.requestAddresses();
       if (await wallet.getChainId() !== sepolia.id) await wallet.switchChain({ id: sepolia.id });
       const response = await fetch('/api/founder-pass');
-      if (!response.ok) throw new Error('Founder Pass artifact is unavailable.');
+      if (!response.ok) throw new Error('The catalogue token contract is unavailable. Try again in a moment.');
       const { bytecode } = await response.json();
       setStatus('Review the 0 ETH transaction and network gas in MetaMask.');
       const tx = await wallet.deployContract({ account, abi: [], bytecode, value: 0n });
@@ -33,17 +33,22 @@ export default function MintPass() {
       setStatus('Waiting for the Sepolia receipt…');
       const reader = createPublicClient({ chain: sepolia, transport: http('https://ethereum-sepolia-rpc.publicnode.com') });
       const receipt = await reader.waitForTransactionReceipt({ hash: tx });
-      if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error('Founder Pass deployment reverted.');
+      if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error('The mint transaction reverted.');
       const minted = await Promise.all(Array.from({ length: 10 }, async (_, index) => {
         const id = index + 1;
         const options = { address: receipt.contractAddress, abi: ownerAbi, args: [BigInt(id)] };
-        const [owner, uri] = await Promise.all([reader.readContract({ ...options, functionName: 'ownerOf' }), reader.readContract({ ...options, functionName: 'tokenURI' })]);
+        // The public RPC can answer from a node that hasn't seen the new contract yet: retry for a short while.
+        let owner, uri;
+        for (let attempt = 0; ; attempt++) {
+          try { [owner, uri] = await Promise.all([reader.readContract({ ...options, functionName: 'ownerOf' }), reader.readContract({ ...options, functionName: 'tokenURI' })]); break; }
+          catch (error) { if (attempt >= 8) throw error; await new Promise((resolve) => setTimeout(resolve, 3000)); }
+        }
         if (owner.toLowerCase() !== account.toLowerCase()) throw new Error(`Token #${id} ownership did not match the signing wallet.`);
         return { id, title: JSON.parse(atob(uri.split(',')[1])).name };
       }));
       setItems(minted);
       setAddress(receipt.contractAddress);
-      setStatus('All 10 collectibles are in your wallet.');
+      setStatus('All 10 catalogue tokens are in your wallet. Pick one below to list it.');
     } catch (error) { setStatus(error.shortMessage ?? error.message); }
     finally { setBusy(false); }
   }
