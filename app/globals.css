@@ -22,3 +22,16 @@ body { background: var(--paper); color: var(--ivory); -webkit-font-smoothing: an
 @media (prefers-reduced-motion: reduce) { .marquee, .zoom img { animation: none; transition: none; } }
 .format-tab:focus { outline: none; }
 .format-tab:focus-visible { outline: none; border-bottom-color: var(--gold) !important; }
+
+/* "On the block" list on the landing page: rows rise in one after another; hover draws a gold rule and nudges the name. */
+.block-row { position: relative; opacity: 0; transform: translateY(12px); animation: block-in .7s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(150ms + var(--i, 0) * 80ms); }
+.block-row::before { content: ''; position: absolute; left: 0; top: -1px; width: 100%; height: 1px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+.block-row:hover::before { transform: scaleX(1); }
+.block-name, .block-std { transition: transform .4s cubic-bezier(.2, .7, .2, 1), color .3s ease; }
+.block-row:hover .block-name { transform: translateX(8px); }
+.block-row:hover .block-std { color: var(--gold) !important; }
+@keyframes block-in { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .block-row { opacity: 1; transform: none; animation: none; }
+  .block-row::before, .block-name, .block-std { transition: none; }
+}
