@@ -13,6 +13,8 @@ import { useSession } from './ui/session';
 const address = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim();
 const reader = createPublicClient({ chain: sepolia, transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim() || undefined) });
 const STORAGE = 'auction3.agent.runs';
+const AGENT_ID = process.env.NEXT_PUBLIC_AGENT_8004_ID?.trim();
+const IDENTITY_REGISTRY = '0x8004A818BFB912233c491871b3d84c89A494BD9e';
 const TICK_MS = 12_000;
 const short = (value) => `${value.slice(0, 6)}…${value.slice(-4)}`;
 const same = (a, b) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -137,6 +139,8 @@ export default function AgentDesk({ lots, now }) {
         ['It bids from its own account', `A Bloxchain account, ${short(agentAccount)}. The agent’s key can only call placeBid on Auction3.`],
         ['Your budget is written onchain', 'The account owner records a mandate for the lot: a cap in points and an expiry.'],
         ['Auction3 enforces it', 'A bid above the budget, or after it expires, is rejected by the contract.'],
+        ['It pays for each bid by x402', 'The bid endpoint answers 402 Payment Required; the agent pays by sending the bid itself, 0 Sepolia ETH plus gas, and the server checks it onchain.'],
+        ['It has an onchain identity', AGENT_ID ? `ERC-8004 agent #${AGENT_ID} on Sepolia, owned by the account owner, pointing at its registration card.` : 'Its ERC-8004 registration card is published by this site.'],
       ].map(([title, text]) => <Box key={title} py="md" className="rule"><Text fz="sm">{title}</Text><Text fz="sm" c="dark.2" mt={2}>{text}</Text></Box>)}</Stack>
     </Grid.Col>
     <Grid.Col span={{ base: 12, md: 7 }}>
@@ -156,6 +160,8 @@ export default function AgentDesk({ lots, now }) {
           <Table.Tr><Table.Td c="dark.2">Budget onchain</Table.Td><Table.Td ta="right">{mandate === null ? '…' : active ? `${mandate.cap} pts` : mandate.cap === 0n && mandate.expiry > now ? 'Stopped' : 'None'}</Table.Td></Table.Tr>
           <Table.Tr><Table.Td c="dark.2">Agent</Table.Td><Table.Td ta="right">{running ? <Text span fz="sm" c="sage.4">{`Running, ${runs[String(lot.id)].strategy}`}</Text> : active ? 'Budget set, not watched from this browser' : 'Idle'}</Table.Td></Table.Tr>
           <Table.Tr><Table.Td c="dark.2">Agent account</Table.Td><Table.Td ta="right"><Anchor href={`https://sepolia.etherscan.io/address/${agentAccount}`} target="_blank" className="chain-address" c="dark.0">{agentAccount.slice(0, 10)}…{agentAccount.slice(-6)}</Anchor></Table.Td></Table.Tr>
+          <Table.Tr><Table.Td c="dark.2">Payment per bid</Table.Td><Table.Td ta="right">x402, 0 Sepolia ETH (gas only)</Table.Td></Table.Tr>
+          <Table.Tr><Table.Td c="dark.2">Identity (ERC-8004)</Table.Td><Table.Td ta="right">{AGENT_ID && <><Anchor href={`https://sepolia.etherscan.io/nft/${IDENTITY_REGISTRY}/${AGENT_ID}`} target="_blank" c="dark.0">{`Agent #${AGENT_ID}`}</Anchor>{' · '}</>}<Anchor href="/api/agent/card" target="_blank" className="link-quiet">Registration card</Anchor></Table.Td></Table.Tr>
         </Table.Tbody></Table>}
 
         <Group gap="sm">
