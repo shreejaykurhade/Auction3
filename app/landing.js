@@ -95,7 +95,7 @@ export default function Landing() {
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 5 }}>
             <Text fz="sm" c="dark.2" mb="xs">On the block</Text>
-            <Stack gap={0}>{ASSET_KINDS.map(({ id, label }) => <Group key={id} justify="space-between" py={14} className="rule"><Text className="serif" fz={{ base: 22, md: 26 }}>{label}</Text><Text ff="monospace" fz="xs" c="dark.2">{standards[id]}</Text></Group>)}</Stack>
+            <Stack gap={0}>{ASSET_KINDS.map(({ id, label }, i) => <Group key={id} justify="space-between" py={14} className="rule block-row" style={{ '--i': i }}><Text className="serif block-name" fz={{ base: 22, md: 26 }}>{label}</Text><Text ff="monospace" fz="xs" c="dark.2" className="block-std">{standards[id]}</Text></Group>)}</Stack>
             <Text fz="xs" c="dark.3" mt="md">Sepolia testnet. Bids are points and every sale settles with 0 ETH.</Text>
           </Grid.Col>
         </Grid>
