@@ -84,7 +84,7 @@ export default function Landing() {
     <SiteHeader />
     <Box component="main">
       <Container size="xl" pt={{ base: 48, md: 96 }} pb={{ base: 64, md: 120 }}>
-        <Grid gutter={{ base: 48, md: 96 }} align="end">
+        <Grid gutter={{ base: 48, md: 96 }} align="center">
           <Grid.Col span={{ base: 12, md: 7 }}>
             <Title order={1} style={{ letterSpacing: '-0.035em' }}>Auction anything you hold onchain.</Title>
             <Text fz={{ base: 'lg', md: 22 }} c="dark.1" mt={32} maw={580} lh={1.5}>NFTs, tokens, vault shares, editions, even the keys to a smart contract. Physical items sell with an onchain receipt. Bid yourself, or send an agent with a limit it can’t go over.</Text>
@@ -94,7 +94,6 @@ export default function Landing() {
             </Group>
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 5 }}>
-            <Text fz="sm" c="dark.2" mb="md">Live on the block</Text>
             <BidFlow />
             <Text fz="xs" c="dark.3" mt="md">Sepolia testnet. Bids are points and every sale settles with 0 ETH.</Text>
           </Grid.Col>
