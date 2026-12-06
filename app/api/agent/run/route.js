@@ -1,4 +1,5 @@
 import { agentSetup, MAX_BUDGET, pickAccount, setBudget, STRATEGIES, tick } from '../../../../lib/agent-runner.mjs';
+import { seatOf, seatsAddress, verifyOperator } from '../../../../lib/seats.mjs';
 import { serial } from '../../../../lib/serial.mjs';
 import { toJson } from '../../../../lib/json';
 
@@ -18,6 +19,7 @@ export async function GET() {
 }
 
 /**
+ * Every POST carries auth (the operator's sign-in) and acts for the agent that operator claimed.
  * { action: 'budget', lot, cap, strategy }: set the budget (cap 0 stops the agent), then act once.
  * { action: 'tick', lot, strategy }: act once: bid over the high bid if outbid and the next bid fits the budget.
  */
@@ -30,8 +32,16 @@ export async function POST(request) {
   const lot = /^\d{1,20}$/.test(String(body.lot ?? '')) ? BigInt(body.lot) : 0n;
   const strategy = STRATEGIES.includes(body.strategy) ? body.strategy : 'steady';
   if (lot < 1n) return fail(400, 'Choose a lot.');
+  // With seats configured, an operator controls only the agent they claimed, proven by their signed sign-in.
   let account;
-  try { account = pickAccount(setup, body.account); } catch (error) { return fail(400, error.message); }
+  if (seatsAddress()) {
+    let operator;
+    try { operator = await verifyOperator(body.auth); } catch (error) { return fail(401, error.message); }
+    account = await seatOf(setup.reader, operator);
+    if (!account) return fail(403, 'Claim an agent first.');
+  } else {
+    try { account = pickAccount(setup, body.account); } catch (error) { return fail(400, error.message); }
+  }
   try {
     if (body.action === 'budget') {
       const cap = /^\d{1,12}$/.test(String(body.cap ?? '')) ? BigInt(body.cap) : -1n;
