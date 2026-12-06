@@ -6,11 +6,12 @@ import { IconChevronDown } from '@tabler/icons-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createWalletClient, custom } from 'viem';
 import { sepolia } from 'viem/chains';
+import { signInMessage } from '../../lib/sign-in';
 
 export const ROLES = {
   buyer: { label: 'Buyer', color: 'sage', view: 'auctions', text: 'Browse the lots and place bids yourself.' },
   seller: { label: 'Seller', color: 'gold', view: 'seller', text: 'List an item, set the rules and open bidding.' },
-  agent: { label: 'Agent operator', color: 'gray', view: 'agents', text: 'Give an agent a lot to bid on and a limit.' },
+  agent: { label: 'Agent operator', /* must match OPERATOR_LABEL in lib/sign-in.js */ color: 'gray', view: 'agents', text: 'Give an agent a lot to bid on and a limit.' },
 };
 const STORAGE = 'auction3-session';
 const short = (value) => `${value.slice(0, 6)}…${value.slice(-4)}`;
@@ -56,8 +57,9 @@ export function SessionProvider({ children }) {
       const [account] = await client.requestAddresses();
       if (await client.getChainId() !== sepolia.id) await client.switchChain({ id: sepolia.id });
       const signedAt = new Date().toISOString();
-      await client.signMessage({ account, message: `Sign in to Auction3 as ${ROLES[role].label}.\n\nAccount: ${account}\nNetwork: Sepolia\nIssued at: ${signedAt}\n\nThis signature only proves you control this wallet. It sends no transaction and costs nothing.` });
-      const next = { account, role, signedAt };
+      // The server checks this signature before it lets an agent operator control their agent.
+      const signature = await client.signMessage({ account, message: signInMessage(ROLES[role].label, account, signedAt) });
+      const next = { account, role, signedAt, signature };
       localStorage.setItem(STORAGE, JSON.stringify(next));
       setSession(next);
       setPicker(false);
@@ -77,7 +79,7 @@ export function SessionProvider({ children }) {
     notifications.show({ title: 'Logged out', message: 'Sign in again as a seller, buyer or agent operator.' });
   }, []);
 
-  const value = useMemo(() => ({ session, account: session?.account ?? '', role: session?.role ?? null, busy, signIn, signOut, openSignIn: () => setPicker(true) }), [session, busy, signIn, signOut]);
+  const value = useMemo(() => ({ session, account: session?.account ?? '', role: session?.role ?? null, auth: session?.signature ? { account: session.account, signedAt: session.signedAt, signature: session.signature } : null, busy, signIn, signOut, openSignIn: () => setPicker(true) }), [session, busy, signIn, signOut]);
 
   return <SessionContext.Provider value={value}>
     {children}
