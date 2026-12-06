@@ -2,12 +2,21 @@
 
 import { Anchor, Box, Burger, Container, Divider, Drawer, Group, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import Image from 'next/image';
 import Link from 'next/link';
 import { SessionButton } from './session';
 
+/** The Auction3 mark: a gavel inside a ring of bid arrows. Transparent PNG in public/; the favicons live in app/. */
+export function LogoMark({ size = 34 }) {
+  return <Image src="/logo.png" alt="" width={size} height={size} priority style={{ display: 'block', flex: 'none' }} />;
+}
+
 export function Logo() {
   return <Anchor component={Link} href="/" underline="never" c="dark.0" aria-label="Auction3 home">
-    <Text className="serif" fz={24} lh={1} style={{ letterSpacing: '-0.02em' }}>Auction<span style={{ color: 'var(--gold)' }}>3</span></Text>
+    <Group gap={10} wrap="nowrap">
+      <LogoMark />
+      <Text className="serif" fz={24} lh={1} style={{ letterSpacing: '-0.02em' }}>Auction<span style={{ color: 'var(--gold)' }}>3</span></Text>
+    </Group>
   </Anchor>;
 }
 
