@@ -13,7 +13,7 @@ function Section({ title, note, children }) {
 }
 
 export default function SellerStudio({ initialItem, account, busy, configured, onConnect, onList, ownLots, onPick, reader, run }) {
-  const [duration, setDuration] = useState({ days: 0, hours: 0, minutes: 10 });
+  const [duration, setDuration] = useState({ days: 0, hours: 0, minutes: 5 });
   const [mode, setMode] = useState('immediate');
   const [extension, setExtension] = useState('20');
   const initial = useMemo(() => initialItem ? { kind: 'nft', token: initialItem.collection, id: initialItem.id } : undefined, [initialItem]);
