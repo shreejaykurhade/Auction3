@@ -2,11 +2,11 @@ import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import './globals.css';
 import { ColorSchemeScript, mantineHtmlProps } from '@mantine/core';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Fraunces, Inter } from 'next/font/google';
 import Providers from './ui/providers';
 
-const sans = Geist({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
-const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
+const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap', axes: ['opsz', 'SOFT'] });
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata = {
   title: 'Auction3',
@@ -14,7 +14,7 @@ export const metadata = {
 };
 
 export default function Layout({ children }) {
-  return <html lang="en" {...mantineHtmlProps} className={`${sans.variable} ${mono.variable}`} style={{ '--font-display': 'var(--font-sans)' }}>
+  return <html lang="en" {...mantineHtmlProps} className={`${fraunces.variable} ${inter.variable}`}>
     <head><ColorSchemeScript defaultColorScheme="dark" /></head>
     <body><Providers>{children}</Providers></body>
   </html>;

@@ -1,9 +1,7 @@
 'use client';
 
-import { Alert, Anchor, Box, Button, Container, Grid, Group, NumberInput, Progress, ScrollArea, Skeleton, Stack, Table, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
+import { Alert, Anchor, Box, Button, Container, Grid, Group, Image, NumberInput, ScrollArea, Skeleton, Stack, Table, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconBuildingStore, IconGavel, IconLayoutGrid, IconRobot } from '@tabler/icons-react';
-import { Identicon, StatusChip } from '../ui/kit';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, custom, http, isAddress, parseAbi, zeroAddress } from 'viem';
@@ -51,9 +49,9 @@ function LotThumb({ lot }) {
   return <Box w={52} h={52} style={{ flexShrink: 0 }}><AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} size={52} physical={isPhysicalLot(lot.title)} /></Box>;
 }
 
-function Bidder({ value, hash }) {
+function Bidder({ value }) {
   const agent = same(value, governedAccount);
-  return <Text fz="sm"><span className="chain-address">{short(value)}</span>{agent && <Anchor href={`/market?view=agents#audit${hash ? `-${hash}` : ''}`} c="gold.4" fz="sm" title="A governed bid: see the Bloxchain account’s audit trail"> · agent</Anchor>}</Text>;
+  return <Text fz="sm"><span className="chain-address">{short(value)}</span>{agent && <Text span c="gold.4" fz="sm"> · agent</Text>}</Text>;
 }
 
 export default function MarketApp() {
@@ -174,65 +172,54 @@ export default function MarketApp() {
   return <>
     <SiteHeader />
     <Box component="main" mih="80vh">
-      <Container size="xl" pt={{ base: 28, md: 48 }} pb={80}>
-        <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
-          <div>
-            <Title order={1} fz={{ base: 40, md: 60 }}>{titles[view]}</Title>
-            <Group gap={8} mt="sm">{role ? <><span className={`chip ${role === 'agent' ? 'chip-violet' : role === 'seller' ? 'chip-gold' : 'chip-live'}`}>{ROLES[role].label}</span><Text c="dark.2" fz="sm" className="mono">{short(account)}</Text></> : <Text c="dark.2">Sign in as a buyer, seller or agent operator to take part.</Text>}</Group>
-          </div>
-        </Group>
-        {configured && outdated && <Alert color="gold" variant="light" radius="lg" mt="lg">This site still points at an older auction contract that only takes NFTs. <Anchor href="/deploy">Deploy the new Auction3</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS to list tokens, vault shares, editions, contracts and physical items.</Alert>}
-        {!configured && <Alert color="gold" variant="light" radius="lg" mt="lg">The auction contract isn’t configured. <Anchor href="/deploy">Deploy it</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS.</Alert>}
+      <Container size="xl" pt={{ base: 32, md: 56 }} pb={80}>
+        <Title order={1} fz={{ base: 44, md: 72 }} style={{ letterSpacing: '-0.03em' }}>{titles[view]}</Title>
+        <Text c="dark.2" mt="sm">{role ? `Signed in as ${ROLES[role].label.toLowerCase()}, ${short(account)}.` : 'Sign in as a buyer, seller or agent operator to take part.'}</Text>
+        {configured && outdated && <Alert color="gold" variant="outline" mt="lg">This site still points at an older auction contract that only takes NFTs. <Anchor href="/deploy">Deploy the new Auction3</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS to list tokens, vault shares, editions, contracts and physical items.</Alert>}
+        {!configured && <Alert color="gold" variant="outline" mt="lg">The auction contract isn’t configured. <Anchor href="/deploy">Deploy it</Anchor> and set NEXT_PUBLIC_AUCTION_ADDRESS.</Alert>}
 
-        <Tabs value={view} onChange={setView} keepMounted={false} mt={32} variant="pills" radius="xl" color="gold">
-          <ScrollArea type="never" mb={40}><Tabs.List className="card-solid" p={5} style={{ flexWrap: 'nowrap', display: 'inline-flex', borderRadius: 999, background: 'rgba(255,255,255,.02)' }}>
-            <Tabs.Tab value="auctions" leftSection={<IconGavel size={16} />}>Auction floor</Tabs.Tab>
-            <Tabs.Tab value="seller" leftSection={<IconBuildingStore size={16} />}>Sell</Tabs.Tab>
-            <Tabs.Tab value="formats" leftSection={<IconLayoutGrid size={16} />}>Formats</Tabs.Tab>
-            <Tabs.Tab value="agents" leftSection={<IconRobot size={16} />}>Agent desk</Tabs.Tab>
+        <Tabs value={view} onChange={setView} keepMounted={false} mt={40} color="gold" styles={{ list: { '--tab-border-color': 'var(--line)' }, tab: { fontSize: 15, paddingInline: 0, marginRight: 32 } }}>
+          <ScrollArea type="never" mb={48}><Tabs.List style={{ flexWrap: 'nowrap' }}>
+            <Tabs.Tab value="auctions">Auction floor</Tabs.Tab>
+            <Tabs.Tab value="seller">Sell</Tabs.Tab>
+            <Tabs.Tab value="formats">Formats</Tabs.Tab>
+            <Tabs.Tab value="agents">Agent desk</Tabs.Tab>
           </Tabs.List></ScrollArea>
 
           <Tabs.Panel value="auctions">
             <Grid gutter={{ base: 40, md: 64 }}>
               <Grid.Col span={{ base: 12, md: 4, lg: 3 }}>
-                <Group justify="space-between" mb="sm"><Text className="label">Lots</Text>{lots?.length ? <Text fz="xs" c="dark.3">{lots.filter((row) => lotState(row, chainTime) === 'Open').length} live</Text> : null}</Group>
-                {lots === null ? <Stack gap="xs">{[1, 2, 3].map((n) => <Skeleton key={n} h={72} radius="lg" />)}</Stack>
-                  : lots.length ? <Stack gap={8}>{lots.map((row) => {
+                <Text fz="sm" c="dark.2" mb="sm">Lots</Text>
+                {lots === null ? <Stack gap="xs">{[1, 2, 3].map((n) => <Skeleton key={n} h={64} />)}</Stack>
+                  : lots.length ? <Stack gap={0}>{lots.map((row) => {
                     const active = lot?.id === row.id;
-                    return <UnstyledButton key={String(row.id)} onClick={() => pick(row.id)} p={10} className={active ? 'card' : 'card-hover'} style={{ borderRadius: 14, border: `1px solid ${active ? 'rgba(215,170,85,.45)' : 'transparent'}`, background: active ? 'linear-gradient(180deg, rgba(215,170,85,.10), rgba(215,170,85,.03))' : undefined }}>
+                    return <UnstyledButton key={String(row.id)} onClick={() => pick(row.id)} py={12} style={{ borderTop: '1px solid var(--line)', opacity: active ? 1 : 0.62, transition: 'opacity .2s' }}>
                       <Group wrap="nowrap" gap="md"><LotThumb lot={row} />
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <Text fz="sm" fw={500} lineClamp={1} c={active ? 'gold.2' : 'dark.0'}>{displayLotTitle(row.title)}</Text>
-                          <Group gap={8} mt={4} wrap="nowrap"><StatusChip state={lotState(row, chainTime)} /><Text fz="xs" c="dark.2" className="mono tabular">{row.high ? `${row.high} pts` : `from ${row.reserve}`}</Text></Group>
-                        </div></Group>
+                        <div style={{ minWidth: 0 }}><Text fz="sm" lineClamp={1} c={active ? 'gold.3' : undefined}>{displayLotTitle(row.title)}</Text><Text fz="xs" c="dark.2">{lotState(row, chainTime)}</Text></div></Group>
                     </UnstyledButton>;
                   })}</Stack>
-                  : <Box className="card" p="lg"><Text c="dark.2" fz="sm">Nothing is listed yet.</Text><Anchor component="button" onClick={() => setView('seller')} className="link-quiet" fz="sm" ta="left" mt="sm">List the first item</Anchor></Box>}
+                  : <Stack gap="sm"><Text c="dark.2" fz="sm">Nothing is listed yet.</Text><Anchor component="button" onClick={() => setView('seller')} className="link-quiet" fz="sm" ta="left">List the first item</Anchor></Stack>}
               </Grid.Col>
 
               <Grid.Col span={{ base: 12, md: 8, lg: 9 }}>
-                {lots === null ? <Skeleton h={460} radius="lg" /> : !lot ? null : <Grid gutter={{ base: 32, md: 48 }}>
+                {lots === null ? <Skeleton h={460} /> : !lot ? null : <Grid gutter={{ base: 32, md: 56 }}>
                   <Grid.Col span={{ base: 12, lg: 6 }}>
-                    <Box className="card" p={10}><AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} physical={physicalLot} /></Box>
+                    <AssetArt asset={lot.asset} meta={meta} title={displayLotTitle(lot.title)} physical={physicalLot} />
                     {meta.description && <Text fz="sm" c="dark.1" mt="md" maw={520}>{meta.description}</Text>}
-                    {meta.attributes?.filter((a) => a.value).length > 0 && <Group gap={6} mt="sm">{meta.attributes.filter((a) => a.value).map((a) => <span key={a.trait_type} className="chip">{a.trait_type}: {a.value}</span>)}</Group>}
+                    {meta.attributes?.filter((a) => a.value).map((a) => <Text key={a.trait_type} fz="sm" c="dark.2" mt={4}>{a.trait_type}: {a.value}</Text>)}
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, lg: 6 }}>
-                    <Group gap={8}><span className="chip mono">Lot {String(lot.id).padStart(3, '0')}</span><span className="chip">{assetKindLabel(lot.asset, meta, physicalLot)}</span><StatusChip state={currentState} /></Group>
-                    <Title order={2} fz={{ base: 32, md: 42 }} mt={14}>{displayLotTitle(lot.title)}</Title>
-                    <Text c="dark.2" mt={6}>{describeAsset(lot.asset, meta)}{meta.name ? ` · ${meta.name}` : ''}</Text>
+                    <Text className="label">Lot {String(lot.id).padStart(3, '0')} · {assetKindLabel(lot.asset, meta, physicalLot)}</Text>
+                    <Title order={2} fz={{ base: 34, md: 44 }} mt={8} style={{ letterSpacing: '-0.02em' }}>{displayLotTitle(lot.title)}</Title>
+                    <Text c="dark.2" mt={4}>{describeAsset(lot.asset, meta)}{meta.name ? ` · ${meta.name}` : ''}</Text>
 
-                    <Box className="card glow-gold" p="lg" mt={28}>
-                      <Grid gutter="md">
-                        <Grid.Col span={6}><Text className="label">{lot.closed || currentState.startsWith('Closed') ? 'Winning bid' : 'Current bid'}</Text><Text className="mono tabular" fz={38} fw={600} lh={1.15} mt={4}>{lot.high ? `${lot.high}` : '—'}<Text span fz="md" c="dark.2"> pts</Text></Text></Grid.Col>
-                        <Grid.Col span={6}><Text className="label">{currentState === 'Open' ? 'Closes in' : 'Status'}</Text>{currentState === 'Open' ? <Text className="mono tabular" fz={38} fw={600} lh={1.15} mt={4}>{clockText(seconds)}</Text> : <Text fz={22} fw={600} mt={10}>{currentState}</Text>}</Grid.Col>
-                      </Grid>
-                      {currentState === 'Open' && Number(lot.end - lot.startsAt) > 0 && <Progress mt="md" size="sm" radius="xl" color="gold" value={Math.min(100, Math.max(2, 100 * (1 - seconds / Number(lot.end - lot.startsAt))))} aria-label="Time elapsed" />}
-                      {lot.leader !== zeroAddress && <Group justify="space-between" mt="md" pt="md" className="rule"><Text fz="sm" c="dark.2">{lot.closed ? 'Won by' : 'Leading'}</Text><Group gap={8} wrap="nowrap"><Identicon address={lot.leader} size={20} /><Bidder value={lot.leader} /></Group></Group>}
-                      <Text fz="xs" c="dark.3" mt="sm">{lot.high ? `Next bid at least ${minimum} pts.` : `Opening bid ${lot.reserve} pts.`} Bids are points; settlement sends 0 ETH.</Text>
-                    </Box>
+                    <Grid mt={36} gutter={0} className="rule">
+                      <Grid.Col span={6} pt="md"><Text className="label">{lot.closed || currentState.startsWith('Closed') ? 'Winning bid' : 'Current bid'}</Text><Text className="serif tabular" fz={40} lh={1.1}>{lot.high ? `${lot.high}` : '—'}<Text span fz="md" c="dark.2"> pts</Text></Text></Grid.Col>
+                      <Grid.Col span={6} pt="md"><Text className="label">{currentState === 'Open' ? 'Closes in' : 'Status'}</Text><Text className={currentState === 'Open' ? 'serif tabular' : 'serif'} fz={currentState === 'Open' ? 40 : 24} lh={1.1} mt={currentState === 'Open' ? 0 : 8}>{currentState === 'Open' ? clockText(seconds) : currentState}</Text></Grid.Col>
+                    </Grid>
+                    {lot.leader !== zeroAddress && <Group justify="space-between" mt="md" pt="md" className="rule"><Text fz="sm" c="dark.2">{lot.closed ? 'Won by' : 'Leading'}</Text><Bidder value={lot.leader} /></Group>}
 
-                    <Stack mt={24} gap="md">
+                    <Stack mt={32} gap="md">
                       {physicalLot && <Text fz="sm" c="dark.2">The seller ships this item or arranges pickup with the winner. Auction3 transfers the receipt only.</Text>}
                       {currentState === 'Open' && !account && <Button size="lg" onClick={openSignIn}>Sign in to bid</Button>}
                       {currentState === 'Open' && account && !seller && !operator && !same(account, lot.leader) && <form onSubmit={(event) => { event.preventDefault(); action((write) => write('bidManually', [lot.id, BigInt(amount)])); }}>
@@ -247,23 +234,16 @@ export default function MarketApp() {
                       </Group>
                     </Stack>
 
-                    <Box className="card" p="lg" mt={28}>
-                      <Text className="label" mb={6}>Bids</Text>
-                      {historyError ? <Text fz="sm" c="dark.2">Bid history is unavailable right now.</Text> : !history ? <Skeleton h={80} radius="md" /> : history.length
-                        ? <Stack gap={0}>{history.map((event, index) => <Group key={`${event.transactionHash}-${event.logIndex}`} justify="space-between" py={10} wrap="nowrap" style={{ borderTop: index ? '1px solid var(--line)' : undefined }}>
-                          <Group gap={10} wrap="nowrap"><Identicon address={event.args.bidder} size={24} /><Bidder value={event.args.bidder} hash={event.transactionHash} />{index === 0 && <span className="chip chip-gold" style={{ height: 20 }}>Top</span>}</Group>
-                          <Anchor href={`https://sepolia.etherscan.io/tx/${event.transactionHash}`} target="_blank" c="dark.0" className="mono tabular" fz="sm" fw={600}>{String(event.args.amount)} pts</Anchor>
-                        </Group>)}</Stack>
-                        : <Text fz="sm" c="dark.2">{lot.high ? 'No bids in the recent block range.' : 'No bids yet. The opening bid takes the lead.'}</Text>}
-                    </Box>
+                    <Text fz="sm" c="dark.2" mt={48} mb={4}>Terms</Text>
+                    <Table fz="sm" verticalSpacing={9} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>
+                      {rules.map(([label, value]) => <Table.Tr key={label}><Table.Td c="dark.2">{label}</Table.Td><Table.Td ta="right" className="tabular">{value}</Table.Td></Table.Tr>)}
+                    </Table.Tbody></Table>
+                    <Anchor href={assetHref(lot.asset)} target="_blank" className="link-quiet" fz="sm" mt="md" display="inline-block">View the asset on Etherscan</Anchor>
 
-                    <Box className="card" p="lg" mt="md">
-                      <Text className="label" mb={2}>Terms</Text>
-                      <Table fz="sm" verticalSpacing={9} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>
-                        {rules.map(([label, value]) => <Table.Tr key={label}><Table.Td c="dark.2">{label}</Table.Td><Table.Td ta="right" className="tabular">{value}</Table.Td></Table.Tr>)}
-                      </Table.Tbody></Table>
-                      <Anchor href={assetHref(lot.asset)} target="_blank" className="link-quiet" fz="sm" mt="md" display="inline-block">View the asset on Etherscan</Anchor>
-                    </Box>
+                    <Text fz="sm" c="dark.2" mt={48} mb={4}>Bids</Text>
+                    {historyError ? <Text fz="sm" c="dark.2">Bid history is unavailable right now.</Text> : !history ? <Skeleton h={80} /> : history.length
+                      ? <Table fz="sm" verticalSpacing={9} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>{history.map((event) => <Table.Tr key={`${event.transactionHash}-${event.logIndex}`}><Table.Td><Bidder value={event.args.bidder} /></Table.Td><Table.Td ta="right"><Anchor href={`https://sepolia.etherscan.io/tx/${event.transactionHash}`} target="_blank" c="dark.0" className="tabular">{String(event.args.amount)} pts</Anchor></Table.Td></Table.Tr>)}</Table.Tbody></Table>
+                      : <Text fz="sm" c="dark.2">{lot.high ? 'No bids in the recent block range.' : 'No bids yet.'}</Text>}
                   </Grid.Col>
                 </Grid>}
               </Grid.Col>
@@ -272,7 +252,7 @@ export default function MarketApp() {
 
           <Tabs.Panel value="seller"><SellerStudio initialItem={prefill} account={account} configured={configured && !outdated} busy={busy} onConnect={openSignIn} onList={list} ownLots={ownLots} onPick={pick} reader={reader} run={action} /></Tabs.Panel>
           <Tabs.Panel value="formats"><Formats /></Tabs.Panel>
-          <Tabs.Panel value="agents"><Stack gap={48}><AgentDesk lots={lots ?? []} now={chainTime} /><GovernancePanel wallet={account} /></Stack></Tabs.Panel>
+          <Tabs.Panel value="agents"><Stack gap={96}><AgentDesk lots={lots ?? []} now={chainTime} /><GovernancePanel wallet={account} /></Stack></Tabs.Panel>
         </Tabs>
       </Container>
     </Box>

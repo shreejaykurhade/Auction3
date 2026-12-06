@@ -1,7 +1,6 @@
 'use client';
 
 import { Box, Image, Stack, Text } from '@mantine/core';
-import { IconBuildingBank, IconCode, IconCoins, IconPackage, IconPhoto, IconTicket } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { parseAbi } from 'viem';
 import { describeAsset, STANDARD, standardLabel } from '../../lib/assets';
@@ -73,40 +72,16 @@ function placard(asset, meta, title, physical) {
   return { label: meta.name ?? 'NFT', big: meta.itemName ?? title, small: `#${asset.id}` };
 }
 
-// Generated art for lots without a picture: a gradient and an icon per asset kind.
-const KIND_ART = {
-  'Physical item': { icon: IconPackage, from: '#d7aa55', to: '#6b3f12' },
-  Tokens: { icon: IconCoins, from: '#34d399', to: '#0b4d3a' },
-  'Vault shares': { icon: IconBuildingBank, from: '#60a5fa', to: '#1e2a6b' },
-  Editions: { icon: IconTicket, from: '#f472b6', to: '#5b1a4a' },
-  'Smart contract': { icon: IconCode, from: '#9d8cff', to: '#2a1f6b' },
-};
-const artFor = (label) => KIND_ART[label] ?? { icon: IconPhoto, from: '#9d8cff', to: '#3b1d5e' };
-
-/** The lot's own picture when it has one; otherwise generated art naming what is for sale. */
+/** The lot's own picture when it has one; otherwise a plain placard naming what is for sale. */
 export function AssetArt({ asset, meta, title, size, physical = false }) {
   const fallback = pieceArtwork(title);
   const image = meta.image || fallback?.url;
-  if (image) return <Image src={image} alt={title} className="lot-image" w={size} h={size} radius={size ? 10 : 14} />;
+  if (image) return <Image src={image} alt={title} className="lot-image" w={size} h={size} />;
   const card = placard(asset, meta, title, physical);
-  const art = artFor(card.label);
-  const Icon = art.icon;
-  const background = `radial-gradient(120% 90% at 0% 0%, ${art.from}55, transparent 55%), radial-gradient(120% 90% at 100% 100%, ${art.to}, transparent 70%), linear-gradient(160deg, #15151e, #0c0c12)`;
-  if (size) return <Box w={size} h={size} style={{ borderRadius: 10, background, border: '1px solid var(--line)', display: 'grid', placeItems: 'center', flex: 'none' }}>
-    <Icon size={Math.round(size * 0.42)} stroke={1.6} color={art.from} />
-  </Box>;
-  // Sized from its own width (container query units), so it reads the same as a hero card or a small thumbnail.
-  return <Box className="lot-image" pos="relative" style={{ background, border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', containerType: 'inline-size' }}>
-    <Box className="grid-bg" pos="absolute" inset={0} style={{ opacity: 0.7 }} />
-    <Stack h="100%" justify="space-between" gap={0} pos="relative" style={{ padding: 'clamp(10px, 7cqw, 28px)' }}>
-      <span className="chip" style={{ alignSelf: 'flex-start', color: art.from, borderColor: `${art.from}55`, background: `${art.from}14`, fontSize: 'clamp(10px, 4.2cqw, 12px)' }}>{card.label}</span>
-      <Box style={{ width: 'clamp(34px, 20cqw, 64px)', height: 'clamp(34px, 20cqw, 64px)', borderRadius: '28%', display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', backdropFilter: 'blur(6px)', alignSelf: 'center' }}>
-        <Icon style={{ width: '50%', height: '50%' }} stroke={1.5} color={art.from} />
-      </Box>
-      <div>
-        <Text className="serif" lh={1.1} lineClamp={2} c="dark.0" style={{ fontSize: 'clamp(13px, 9cqw, 28px)' }}>{card.big}</Text>
-        <Text className="mono" c="dark.2" mt={4} style={{ fontSize: 'clamp(10px, 4cqw, 12px)' }}>{card.small}</Text>
-      </div>
+  return <Box className="lot-image" w={size} h={size} bg="var(--paper-deep)" style={{ border: '1px solid var(--line)' }}>
+    <Stack h="100%" justify="center" align="center" gap={size ? 0 : 10} p={size ? 4 : 'xl'} ta="center">
+      {!size && <Text fz="xs" c="dark.2">{card.label}</Text>}
+      <Text className="serif" fz={size ? 12 : 'clamp(14px, 2.2vw, 32px)'} lh={1.15} lineClamp={size ? 2 : 4} c={size ? 'dark.1' : 'dark.0'} maw={420}>{size ? card.small : card.big}</Text>
     </Stack>
   </Box>;
 }
