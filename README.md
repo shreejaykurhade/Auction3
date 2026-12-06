@@ -1,6 +1,8 @@
 <div align="center">
 
-<h1>💸 Auction3</h1>
+<img src="public/logo.png" alt="Auction3 logo" width="120" height="120"/>
+
+<h1>Auction3</h1>
 
 <h3><b>Send an AI agent to the auction. Keep your keys.</b></h3>
 
