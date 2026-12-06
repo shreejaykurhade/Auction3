@@ -46,9 +46,24 @@ export const pieces = [
 
 export const categories = ['All', ...new Set(pieces.map((piece) => piece.category))];
 
+// Lots from the first catalogue (already sold or closed onchain). They are not listed any more, but their tiles still
+// show in the market's history, so they get real photos too instead of a bare placard.
+const pastPieces = [
+  { title: 'Ammonite Spiral', file: 'Ammonite on Kilve Beach I - geograph.org.uk - 342219.jpg', author: 'Rob Farrow', license: 'CC BY-SA 2.0' },
+  { title: 'Trilobite Shield', file: 'Trilobite fossil, Desert Museum.jpg', author: 'Juan Carlos Fonseca Mata', license: 'CC BY-SA 4.0' },
+  { title: 'Amber Insect Inclusion', file: 'Chiapas amber containing insects.jpg', author: 'GiveMeMollusks', license: 'CC0' },
+  { title: 'Petrified Wood Cross-Section', file: 'Polished slice of petrified wood.jpg', author: 'Michael Gäbler', license: 'CC BY 3.0' },
+  { title: 'Fossil Fern Impression', file: 'Pecopteris - Museo de la Minería y el Carbonífero - Puertollano 001.jpg', author: 'PePeEfe', license: 'CC BY-SA 4.0' },
+  { title: 'Brass Surveyor Compass', file: "Surveyor's Compass MET 238384.jpg", author: 'The Metropolitan Museum of Art', license: 'CC0' },
+  { title: 'Enamel Pocket Watch', file: 'Pocket watch, marked by Thomas Harlan Sr, Norwich, Connecticut, 1787-1798, silver, brass, enamel on copper, iron, glass - Winterthur Museum - DSC01587.JPG', author: 'Daderot', license: 'CC0' },
+  { title: 'Celestial Brass Astrolabe', file: 'Astrolabe, Iran, undated, brass - Huntington Museum of Art - DSC04905.JPG', author: 'Daderot', license: 'CC0' },
+  { title: 'Blue Porcelain Apothecary Jar', file: 'Jar, drug (AM 1968.117-3).jpg', author: 'Auckland Museum', license: 'CC BY 4.0' },
+  { title: 'Mechanical Typewriter Key Set', file: 'Smith-Corona Silent Super keys 4.jpg', author: 'Downtowngal', license: 'CC BY-SA 4.0' },
+].map((piece) => ({ ...piece, image: commons(piece.file), source: page(piece.file), credit: `Photo: ${piece.author}, ${piece.license}, via Wikimedia Commons` }));
+
 /** The catalogue photo for a lot title (with or without the "[Physical] " prefix), if it is a catalogue item. */
 export function pieceArtwork(title) {
   const name = String(title ?? '').replace(/^\[Physical\] /, '');
-  const piece = pieces.find((entry) => entry.title === name);
+  const piece = pieces.find((entry) => entry.title === name) ?? pastPieces.find((entry) => entry.title === name);
   return piece ? { url: piece.image, caption: piece.description, detail: piece.detail, credit: piece.credit, source: piece.source } : null;
 }
