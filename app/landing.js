@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { createPublicClient, http, isAddress } from 'viem';
 import { sepolia } from 'viem/chains';
 import { ASSET_KINDS, describeAsset } from '../lib/assets';
+import { BidFlow } from './ui/bid-flow';
 import { auctionAbi, displayLotTitle, isPhysicalLot } from '../lib/auction';
 import { AssetArt, assetKindLabel, useAssetMeta } from './ui/asset-view';
 import { pieces } from './ui/catalogue';
@@ -30,7 +31,6 @@ const faqs = [
 
 const auction = process.env.NEXT_PUBLIC_AUCTION_ADDRESS?.trim();
 const reader = createPublicClient({ chain: sepolia, transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL?.trim() || undefined) });
-const standards = { nft: 'ERC-721', physical: 'Receipt', token: 'ERC-20', vault: 'ERC-4626', edition: 'ERC-1155', contract: 'Ownable' };
 
 /** The most recent lots on the auction contract; empty if none or if the contract can't be read. */
 function useLatestLots(limit = 4) {
@@ -94,8 +94,8 @@ export default function Landing() {
             </Group>
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 5 }}>
-            <Text fz="sm" c="dark.2" mb="xs">On the block</Text>
-            <Stack gap={0}>{ASSET_KINDS.map(({ id, label }, i) => <Group key={id} justify="space-between" py={14} className="rule block-row" style={{ '--i': i }}><Text className="serif block-name" fz={{ base: 22, md: 26 }}>{label}</Text><Text ff="monospace" fz="xs" c="dark.2" className="block-std">{standards[id]}</Text></Group>)}</Stack>
+            <Text fz="sm" c="dark.2" mb="md">Live on the block</Text>
+            <BidFlow />
             <Text fz="xs" c="dark.3" mt="md">Sepolia testnet. Bids are points and every sale settles with 0 ETH.</Text>
           </Grid.Col>
         </Grid>
