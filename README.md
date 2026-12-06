@@ -167,7 +167,7 @@ The bidding agent is **agent #12026** on the official ERC-8004 **IdentityRegistr
 
 ---
 
-## 🛡️ Guardrail proofs: 9 of 9
+## 🔒 Guardrail proofs: 9 of 9
 
 [`scripts/guardrail-proofs.mjs`](scripts/guardrail-proofs.mjs) tries every way the agent could overstep, on live Sepolia (first run on our earlier account [`0xC5b6…A663`](https://sepolia.etherscan.io/address/0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663)), and writes [docs/guardrail-proofs.md](docs/guardrail-proofs.md). **9 of 9 behaved as expected:**
 
