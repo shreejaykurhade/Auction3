@@ -34,7 +34,7 @@ async function api(path, payload) {
 const loadRuns = () => { try { return JSON.parse(localStorage.getItem(STORAGE) ?? '{}'); } catch { return {}; } };
 
 export default function AgentDesk({ lots, now }) {
-  const { account, role, openSignIn } = useSession();
+  const { account, role, openSignIn, auth, signIn } = useSession();
   const open = lots.filter((lot) => !lot.closed && !lot.awaitingStart && lot.end > now);
   const [server, setServer] = useState(null);
   const [lotId, setLotId] = useState(null);
@@ -47,13 +47,32 @@ export default function AgentDesk({ lots, now }) {
   const [version, setVersion] = useState(0);
   const lot = open.find((entry) => String(entry.id) === lotId) ?? open[0];
   const operator = Boolean(account) && role === 'agent';
-  // Each operator runs their own agent account (Agent A, Agent B, ...), remembered per operator in this browser.
-  const [agentAccount, setAgentAccount] = useState(agentAccounts[0].address);
-  useEffect(() => {
-    const saved = account && localStorage.getItem(`auction3.agent.pick.${account.toLowerCase()}`);
-    setAgentAccount(agentAccounts.find((entry) => same(entry.address, saved))?.address ?? agentAccounts[0].address);
-  }, [account]);
-  const pickAgent = (value) => { setAgentAccount(value); if (account) localStorage.setItem(`auction3.agent.pick.${account.toLowerCase()}`, value); };
+  // Each operator runs one agent account, claimed onchain (AgentSeats): first come gets Agent A, the next Agent B.
+  // Nobody can take or switch to an agent another operator holds; the server checks the operator's signed sign-in.
+  const [seats, setSeats] = useState(null);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const loadSeats = useCallback(() => api('/api/agent/seat').then((body) => setSeats(body.seats)).catch(() => setSeats([])), []);
+  useEffect(() => { loadSeats(); }, [loadSeats, account]);
+  const mySeat = seats?.find((seat) => same(seat.operator, account)) ?? null;
+  const freeSeat = seats?.find((seat) => !seat.operator) ?? null;
+  const agentAccount = mySeat?.agent ?? agentAccounts[0].address;
+  async function operatorAuth() {
+    if (auth) return auth;
+    const next = await signIn('agent');
+    if (!next?.signature) throw new Error('Sign in as agent operator to continue.');
+    return { account: next.account, signedAt: next.signedAt, signature: next.signature };
+  }
+  async function seatAction(action) {
+    setSeatBusy(true);
+    try {
+      const body = await api('/api/agent/seat', { action, auth: await operatorAuth() });
+      setSeats(body.seats);
+      const label = agentLabel(body.agent) ?? 'your agent';
+      notifications.show({ color: 'sage', title: action === 'claim' ? `${label} is yours` : 'Agent released', message: action === 'claim' ? 'Recorded onchain. No other operator can take it.' : 'Another operator can claim it now.' });
+      if (action === 'release') { const next = { ...loadRuns() }; for (const key of Object.keys(next)) if (mySeat && key.startsWith(mySeat.agent.toLowerCase())) delete next[key]; saveRuns(next); }
+    } catch (error) { notifications.show({ color: 'red', title: action === 'claim' ? 'No agent claimed' : 'Not released', message: error.message }); }
+    finally { setSeatBusy(false); }
+  }
   const myLabel = agentLabel(agentAccount) ?? 'the agent';
   const runKey = (id) => `${agentAccount.toLowerCase()}:${id}`;
 
@@ -72,8 +91,8 @@ export default function AgentDesk({ lots, now }) {
   // While this page is open, the agent checks each running lot and bids when it has been outbid.
   const ticking = useRef(false);
   useEffect(() => {
-    const keys = Object.keys(runs).filter((key) => key.includes(':'));
-    if (!keys.length || !server?.ready) return undefined;
+    const keys = Object.keys(runs).filter((key) => mySeat && key.startsWith(`${mySeat.agent.toLowerCase()}:`));
+    if (!keys.length || !server?.ready || !auth) return undefined;
     async function step() {
       if (ticking.current) return;
       ticking.current = true;
@@ -81,7 +100,7 @@ export default function AgentDesk({ lots, now }) {
         const [agent, id] = key.split(':');
         const who = agentLabel(agent) ?? 'Agent';
         try {
-          const { step: result } = await api('/api/agent/run', { action: 'tick', lot: id, account: agent, strategy: runs[key].strategy });
+          const { step: result } = await api('/api/agent/run', { action: 'tick', lot: id, auth, strategy: runs[key].strategy });
           if (result.acted) note({ lot: id, text: `${who}: ${result.reason}`, hash: result.hash, tone: 'bid' });
           else if (/closed|expired|No budget|exceeds/i.test(result.reason)) {
             note({ lot: id, text: `${who}: ${result.reason === 'The next bid exceeds the cap' ? `stopped, the next bid would be over the ${result.cap} pt budget` : `stopped, ${result.reason.toLowerCase()}`}`, tone: 'stop' });
@@ -95,7 +114,7 @@ export default function AgentDesk({ lots, now }) {
     step();
     const timer = setInterval(step, TICK_MS);
     return () => clearInterval(timer);
-  }, [runs, server?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runs, server?.ready, mySeat?.agent, auth?.signature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The owner key lives on the server for this account; otherwise the owner signs the budget in their wallet.
   async function signInWallet(cap) {
@@ -112,12 +131,13 @@ export default function AgentDesk({ lots, now }) {
 
   async function start(cap) {
     if (!operator) { openSignIn(); return; }
+    if (!mySeat) { notifications.show({ color: 'gold', title: 'Claim an agent first', message: 'Each operator runs their own agent.' }); return; }
     setBusy(cap === 0 ? 'stop' : 'start');
     notifications.show({ id: 'agent', loading: true, title: cap === 0 ? 'Stopping the agent' : `Setting a ${cap} pt budget`, message: 'The Bloxchain account is recording it on Sepolia.', autoClose: false });
     try {
       const id = String(lot.id);
       if (server?.ownerOnServer) {
-        const result = await api('/api/agent/run', { action: 'budget', lot: id, account: agentAccount, cap, strategy });
+        const result = await api('/api/agent/run', { action: 'budget', lot: id, auth: await operatorAuth(), cap, strategy });
         note({ lot: id, text: cap === 0 ? `${myLabel}: budget set to 0, stopped` : `${myLabel}: budget set to ${cap} pts`, hash: result.budget.hash, tone: 'set' });
         if (result.step) note({ lot: id, text: `${myLabel}: ${result.step.reason}`, hash: result.step.hash, tone: result.step.acted ? 'bid' : 'wait' });
       } else {
@@ -156,9 +176,18 @@ export default function AgentDesk({ lots, now }) {
     <Grid.Col span={{ base: 12, md: 7 }}>
       <Stack gap="lg">
         {server && !server.ready && <Text fz="sm" c="red.4">The agent can’t run on this server: {server.reason}</Text>}
-        {agentAccounts.length > 1 && <div><Text fz="sm" mb={8}>Your agent</Text>
-          <SegmentedControl fullWidth value={agentAccount} onChange={pickAgent} data={agentAccounts.map((entry) => ({ value: entry.address, label: `${entry.label} · ${short(entry.address)}` }))} styles={{ root: { background: 'var(--paper-deep)' } }} />
-          <Text fz="sm" c="dark.2" mt={8}>Each agent is its own Bloxchain account with its own budgets. Pick a different one from the other operator and the two agents bid against each other.</Text></div>}
+        {seats?.length > 0 && <div>
+          <Text fz="sm" mb={4}>Agents</Text>
+          <Table fz="sm" verticalSpacing={8} styles={{ td: { borderColor: 'var(--line)', paddingInline: 0 } }}><Table.Tbody>
+            {seats.map((seat) => <Table.Tr key={seat.agent}>
+              <Table.Td>{seat.label} <Text span className="chain-address" c="dark.2" fz="xs">{short(seat.agent)}</Text></Table.Td>
+              <Table.Td ta="right">{!seat.operator ? <Text span fz="sm" c="dark.2">Free</Text> : same(seat.operator, account) ? <Text span fz="sm" c="sage.4">Yours</Text> : <>Run by <span className="chain-address">{short(seat.operator)}</span></>}</Table.Td>
+            </Table.Tr>)}
+          </Table.Tbody></Table>
+          {operator && !mySeat && <Button mt="sm" variant="outline" loading={seatBusy} disabled={!freeSeat} onClick={() => seatAction('claim')}>{freeSeat ? `Claim your agent (${freeSeat.label})` : 'Every agent is taken'}</Button>}
+          {operator && mySeat && <Anchor component="button" mt="sm" className="link-quiet" fz="sm" disabled={seatBusy} onClick={() => seatAction('release')}>{`Release ${mySeat.label} so another operator can claim it`}</Anchor>}
+          <Text fz="sm" c="dark.2" mt={8}>Each operator runs one agent, its own Bloxchain account with its own budgets. The first operator to claim gets Agent A, the next gets Agent B. Claims are recorded onchain, so nobody can take an agent someone else holds.</Text>
+        </div>}
         {open.length ? <Select label="Lot" size="md" allowDeselect={false} value={lot ? String(lot.id) : null} onChange={setLotId} data={open.map((entry) => ({ value: String(entry.id), label: `Lot ${String(entry.id).padStart(3, '0')} · ${displayLotTitle(entry.title)}${runs[runKey(entry.id)] ? ' · agent running' : ''}` }))} />
           : <Text c="dark.2">No lots are open right now. When a seller opens one, you can send the agent after it here.</Text>}
         <Grid>
@@ -178,9 +207,9 @@ export default function AgentDesk({ lots, now }) {
         </Table.Tbody></Table>}
 
         <Group gap="sm">
-          <Button size="md" loading={busy === 'start'} disabled={!lot || Boolean(busy) || (server && !server.ready)} onClick={() => start(budget)}>{!operator ? 'Sign in as agent operator' : running ? `Change budget to ${budget} pts` : `Start agent, up to ${budget} pts`}</Button>
-          {active && operator && <Button size="md" variant="default" loading={busy === 'stop'} disabled={Boolean(busy)} onClick={() => start(0)}>Stop agent</Button>}
-          {lot && active && !running && operator && <Anchor component="button" className="link-quiet" fz="sm" onClick={() => saveRuns({ ...loadRuns(), [runKey(lot.id)]: { strategy, cap: Number(mandate.cap) } })}>Watch this lot from this browser</Anchor>}
+          <Button size="md" loading={busy === 'start'} disabled={!lot || Boolean(busy) || (server && !server.ready) || (operator && !mySeat)} onClick={() => start(budget)}>{!operator ? 'Sign in as agent operator' : !mySeat ? 'Claim an agent to start' : running ? `Change budget to ${budget} pts` : `Start agent, up to ${budget} pts`}</Button>
+          {active && operator && mySeat && <Button size="md" variant="default" loading={busy === 'stop'} disabled={Boolean(busy)} onClick={() => start(0)}>Stop agent</Button>}
+          {lot && active && !running && operator && mySeat && <Anchor component="button" className="link-quiet" fz="sm" onClick={() => saveRuns({ ...loadRuns(), [runKey(lot.id)]: { strategy, cap: Number(mandate.cap) } })}>Watch this lot from this browser</Anchor>}
         </Group>
         <Text fz="xs" c="dark.2">{server?.ownerOnServer ? 'Starting records your budget on the agent’s account; no wallet signature needed.' : 'Starting asks the account owner’s wallet to sign the budget.'} The agent checks every few seconds while this page is open, and a scheduled check keeps it bidding when it’s closed. Its bids appear on the auction floor, marked “agent”.</Text>
 
