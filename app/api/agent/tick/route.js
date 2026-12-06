@@ -8,12 +8,13 @@ export const dynamic = 'force-dynamic';
 
 // The agent's heartbeat: for every open lot with a live budget, bid over the high bid if the account was outbid.
 // Safe to call from anywhere: it can only ever bid within the budget the owner set onchain.
-async function run() {
+async function run(request) {
+  const origin = new URL(request.url).origin;
   const setup = agentSetup();
   if (!setup.ready) return new Response(toJson({ ok: false, reason: setup.reason }), { status: 503, headers: { 'content-type': 'application/json' } });
   const steps = [];
   for (const id of await lotsWithBudget(setup)) {
-    try { steps.push(await serial(() => tick(setup, id, 'steady'))); } catch (error) { steps.push({ lot: id, acted: false, error: error.shortMessage ?? error.message }); }
+    try { steps.push(await serial(() => tick(setup, id, 'steady', { origin }))); } catch (error) { steps.push({ lot: id, acted: false, error: error.shortMessage ?? error.message }); }
   }
   return new Response(toJson({ ok: true, steps }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }

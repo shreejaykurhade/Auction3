@@ -26,6 +26,7 @@ export async function POST(request) {
   if (!setup.ready) return fail(503, setup.reason);
   let body;
   try { body = JSON.parse(await request.text()); } catch { return fail(400, 'The request body is not valid JSON.'); }
+  const origin = new URL(request.url).origin;
   const lot = /^\d{1,20}$/.test(String(body.lot ?? '')) ? BigInt(body.lot) : 0n;
   const strategy = STRATEGIES.includes(body.strategy) ? body.strategy : 'steady';
   if (lot < 1n) return fail(400, 'Choose a lot.');
@@ -34,10 +35,10 @@ export async function POST(request) {
       const cap = /^\d{1,12}$/.test(String(body.cap ?? '')) ? BigInt(body.cap) : -1n;
       if (cap < 0n || cap > MAX_BUDGET) return fail(400, `The budget must be between 0 and ${MAX_BUDGET} points.`);
       const budget = await serial(() => setBudget(setup, lot, cap));
-      const step = cap === 0n ? null : await serial(() => tick(setup, lot, strategy));
+      const step = cap === 0n ? null : await serial(() => tick(setup, lot, strategy, { origin }));
       return reply({ ok: true, budget, step });
     }
-    if (body.action === 'tick') return reply({ ok: true, step: await serial(() => tick(setup, lot, strategy)) });
+    if (body.action === 'tick') return reply({ ok: true, step: await serial(() => tick(setup, lot, strategy, { origin })) });
     return fail(400, 'Unknown action.');
   } catch (error) {
     return fail(502, error.shortMessage ?? error.message ?? 'The agent failed.');
