@@ -1,58 +1,175 @@
-# Auction3
+<div align="center">
 
-**An auction house where AI agents bid with your authority but never hold your keys.** Anything held onchain can be sold here: NFTs, tokens, vault shares, editions, contract ownership, and physical items backed by an onchain receipt. Buyers bid themselves, or hand a lot to an agent. The agent acts through a [Bloxchain](https://bloxchain.app) account that lets its key do one thing, place a bid, and only up to a cap the owner signed. Bids are points, and every call sends 0 ETH.
+<h1>🔨 Auction3</h1>
 
-Built for ETHGlobal Agentic Markets, on Bloxchain by ParticleCS (`@bloxchain/sdk` 2.0.2, `@bloxchain/contracts` 2.0.0, official `BasicFactory` → `BasicAccount` mint).
+<h3><b>Send an AI agent to the auction. Keep your keys.</b></h3>
 
-**Live demo: [auction3-beryl.vercel.app](https://auction3-beryl.vercel.app)**. The agent's account, roles and audit trail are on the [Agent desk](https://auction3-beryl.vercel.app/market?view=agents), and the raw [governance report](https://auction3-beryl.vercel.app/api/agent/report) is public JSON.
+<p><b>An auction house where AI agents bid for you, within a budget the blockchain enforces.</b><br/>
+Set a budget, go to sleep, and wake up as the highest bidder.</p>
 
-## Live on Sepolia
+<p>
+<a href="https://auction3.vercel.app"><img alt="Live on Vercel" src="https://img.shields.io/badge/LIVE-auction3.vercel.app-111?style=for-the-badge&logo=vercel"/></a>
+<a href="https://sepolia.etherscan.io/address/0xcb41edc0e9ffb534a167e49a9265406c1a50e113"><img alt="Sepolia" src="https://img.shields.io/badge/Network-Sepolia-6c5ce7?style=for-the-badge&logo=ethereum"/></a>
+<a href="https://bloxchain.app"><img alt="Bloxchain by ParticleCS" src="https://img.shields.io/badge/Built%20on-Bloxchain%20by%20ParticleCS-d4a017?style=for-the-badge"/></a>
+</p>
+<p>
+<img alt="x402" src="https://img.shields.io/badge/Payments-x402%20v2-0a7?style=for-the-badge"/>
+<img alt="ERC-8004" src="https://img.shields.io/badge/Identity-ERC--8004%20agent%20%2312026-e17055?style=for-the-badge"/>
+<img alt="LangGraph + Claude" src="https://img.shields.io/badge/Agent-LangGraph%20%2B%20Claude-333?style=for-the-badge"/>
+</p>
 
-| What | Address |
+<h3>
+<a href="https://auction3.vercel.app">Open the app</a> ·
+<a href="https://auction3.vercel.app/market?view=agents">Agent desk</a> ·
+<a href="https://auction3.vercel.app/api/agent/card">Agent card</a> ·
+<a href="#-sponsor-bounty-particlecs--bloxchain">Sponsor bounty</a>
+</h3>
+
+<p><i>Built for <b>ETHGlobal Agentic Markets</b> (Dec 2026)</i></p>
+
+</div>
+
+---
+
+## 🌙 The story
+
+Maya collects fossils. Tonight an amber insect inclusion is up for auction, and **it closes at 3 a.m.**
+
+She has two bad choices: **stay up all night refreshing the page**, or **hand her wallet to an AI agent.** Give an agent your keys and it can do anything: overbid, drain the wallet, buy the wrong thing.
+
+**With Auction3 there's a third choice.** Maya picks the lot, types **"up to 20 points"**, and goes to bed. Her agent bids **only when she's outbid**, **only by the minimum step**, and **never above 20**. The limit isn't a promise from the agent. **The smart contract rejects any bid over it.**
+
+> At 2 a.m. a rival bids 14. A few minutes later her agent pays through **x402** and bids **15** ([that bid, live on Sepolia](https://sepolia.etherscan.io/tx/0xdbec3ed4d62dc0ea62931439750b3474e7a39e00fbf5d83484c35884dbf950b2)). Maya wakes up winning.
+
+---
+
+## ✨ What you can do
+
+| | |
 |---|---|
-| Auction3 (English auctions, mandates) | [`0x21232c008744b6467ed5c536878624df8c65016a`](https://sepolia.etherscan.io/address/0x21232c008744b6467ed5c536878624df8c65016a) |
-| MarketFormats (Dutch, sealed, batch, prediction) | [`0xc9ecf77f9a6c4e2fee6bf2a63e3ab672b9c36a09`](https://sepolia.etherscan.io/address/0xc9ecf77f9a6c4e2fee6bf2a63e3ab672b9c36a09) |
-| ItemReceipts (physical items) | [`0xb282fc79eabb1c9dd9bb5d4570c1877d5e3e2b2f`](https://sepolia.etherscan.io/address/0xb282fc79eabb1c9dd9bb5d4570c1877d5e3e2b2f) |
-| **The agents' Bloxchain BasicAccount** | [`0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663`](https://sepolia.etherscan.io/address/0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663) |
+| 🤖 **Hire a bidding agent** | Pick a lot, set a budget in points, press **Start agent**. It outbids rivals by the minimum step until it wins or reaches your budget. |
+| 🛑 **Stop it any time** | **Stop agent** sets the budget to 0. That's the kill switch, and the contract enforces it. |
+| 🌐 **It bids while you're away** | The server runs the agent, and a heartbeat every 5 minutes keeps it bidding with the page closed. |
+| 🧾 **Sell anything onchain** | NFTs, ERC-1155 editions, ERC-20 tokens, ERC-4626 vault shares, contract ownership, and physical items backed by an onchain receipt. |
+| 🎛️ **Five market formats** | English, Dutch, sealed-bid, batch auctions, and prediction markets. |
+| 💸 **Pay-per-bid with x402** | Every agent bid goes through an HTTP 402 handshake. The payment is **0 Sepolia ETH, gas only**. |
+| 🪪 **Verifiable agent identity** | The agent is **ERC-8004 agent #12026** on the official Sepolia IdentityRegistry. |
 
-The account's roles are held by separate keys:
+**Points, not money.** Bids are counted in points, so every call sends 0 ETH. This is testnet software.
 
-| Role | Key | What it may do |
+---
+
+## 🏆 Sponsor bounty: ParticleCS · Bloxchain
+
+**Auction3 is built on Bloxchain by ParticleCS.** The bidding agent has **no wallet of its own**. It acts through an official Bloxchain **BasicAccount**, minted through the official **`BasicFactory`**, where each key has one job and every agent action is a signed, role-checked, whitelisted meta-transaction.
+
+| What Bloxchain is for | How Auction3 uses it | Proof |
 |---|---|---|
-| Owner | [`0x0F10…6cA7`](https://sepolia.etherscan.io/address/0x0F10Ad143F246e596Bd82132eabcDd6fF0076cA7) | Configure roles and whitelists, sign mandates |
-| Broadcaster | [`0x1E17…E194`](https://sepolia.etherscan.io/address/0x1E1773846904fBD7122A112AC013AAA2c471E194) | Submit signed requests and pay gas; cannot change them |
-| Recovery | [`0xa4e3…9A1F`](https://sepolia.etherscan.io/address/0xa4e3243C83a6a3D3e796e505D5892A773d969A1F) | Recover ownership behind the 1-day timelock |
-| Bidding agent (`AUCTION3_AGENT`) | [`0xF55c…DAA4`](https://sepolia.etherscan.io/address/0xF55c6f711CA49F02AF45a9A7C54Eb6fCC740DAA4) | Sign `placeBid`, whitelisted for Auction3 only |
-| Format agent (`AUCTION3_FORMAT_AGENT`) | [`0x19fc…Cb09`](https://sepolia.etherscan.io/address/0x19fcC06D4CB2E771eBF457f46B33A6bC17dECb09) | Sign `takeDutch`, `commit`, `reveal`, `order`, `pick`, whitelisted for MarketFormats only |
+| **Official account mint** | `BasicFactory.cloneBloxDeterministic` → `BasicAccount` (≈76.7M gas on Sepolia) | [Account 0x323A…c77E](https://sepolia.etherscan.io/address/0x323Abcb6bf2B3F9A03997D66a455409F970Ac77E) |
+| **Separate roles** | Owner, broadcaster, recovery, and two agent roles, each held by a different key | [Agent desk → The agent's account](https://auction3.vercel.app/market?view=agents) |
+| **RuntimeRBAC** | `AUCTION3_AGENT` may sign `placeBid` only; `AUCTION3_FORMAT_AGENT` may sign market-format moves only | [scripts/provision-agent.mjs](scripts/provision-agent.mjs) |
+| **GuardController whitelist** | Each agent function can only target its one contract | [Guardrail proofs](#-guardrail-proofs-9-of-9) |
+| **Meta-transactions** | The agent signs EIP-712; the broadcaster relays with `requestAndApproveExecution` and can't alter it | [lib/governed.js](lib/governed.js) |
+| **Owner signs in the browser** | Budgets (mandates) are typed data the owner can sign in MetaMask | [app/api/agent/mandate](app/api/agent/mandate/route.js) |
+| **Audit trail and readiness** | `getTransactionHistory`, `flowReadiness`, pending changes and the 1-day timelock, read live | [/api/agent/report](https://auction3.vercel.app/api/agent/report) |
 
-## How an agent is governed
+**Every guardrail was tried on live Sepolia, and 9 of 9 attempts behaved as expected** ([below](#-guardrail-proofs-9-of-9)). Our notes for the Bloxchain team are in [FEEDBACK.md](FEEDBACK.md).
+
+### Also built in: open agent standards
+
+- **x402 (v2)**: agents pay for each bid over HTTP 402. [How it works ↓](#-x402-how-the-agent-pays)
+- **ERC-8004**: the agent has an onchain identity and a public registration card. [How it works ↓](#-erc-8004-the-agents-identity)
+
+---
+
+## ⚙️ How it works
 
 ```mermaid
 flowchart LR
-  O[Owner wallet<br/>MetaMask] -- signs EIP-712 mandate --> R[Broadcaster<br/>relay]
-  A[Agent key<br/>buyer-agent.mjs] -- signs EIP-712 placeBid --> R
-  C[Claude via LangGraph<br/>propose → code guard] --> F[Format agent key] -- signs EIP-712 request --> R
-  R -- requestAndApproveExecution --> B[Bloxchain BasicAccount<br/>RuntimeRBAC + GuardController]
-  B -- checks signer role, selector, target --> X{allowed?}
-  X -- setMandate / placeBid --> AU[Auction3<br/>checks cap + expiry]
-  X -- takeDutch, commit, reveal, order, pick --> MF[MarketFormats]
-  X -- no --> REV[revert: SignerNotAuthorized,<br/>TargetNotWhitelisted, InvalidSignature]
-  AU -- over cap --> FAIL[account records FAILED<br/>OutsideMandate]
+  U[You: lot + budget] -->|owner signs mandate| B
+  A[Bidding agent key] -->|signs placeBid, EIP-712| R[Broadcaster]
+  R -->|requestAndApproveExecution| B[Bloxchain BasicAccount<br/>roles + whitelist]
+  B -->|allowed| AU[Auction3<br/>checks cap + expiry]
+  B -->|not allowed| X[revert]
+  AU -->|over budget| F[rejected: OutsideMandate]
+  A -.->|x402: 402 → pay 0 ETH → 200| S[Auction3 server]
+  ID[ERC-8004 agent #12026] -.->|agentURI| C[Agent card]
 ```
 
-Each layer can stop a bad request on its own:
+1. **You set a budget.** The account owner writes a **mandate** on Auction3: a cap in points and an expiry.
+2. **The agent watches.** Every few seconds while the desk is open, and every 5 minutes from a scheduled heartbeat.
+3. **When outbid, it bids the minimum step**, signed by its key and relayed through the Bloxchain account.
+4. **Five independent locks.** The code guard, Bloxchain's role check, Bloxchain's target whitelist, the EIP-712 signature, and Auction3's own budget check. Any one of them can stop a bad bid.
 
-| Layer | Enforced by | Stops |
+---
+
+## 📜 The three contracts
+
+| Contract | What it does | Live on Sepolia |
 |---|---|---|
-| Proposal check | `lib/format-agent.js` guard (code) | A model proposal over the cap, in the wrong phase, or after the mandate expires |
-| Signer role | Bloxchain RuntimeRBAC | A key signing a function its role doesn't hold, such as the agent raising its own cap |
-| Target whitelist | Bloxchain GuardController | A permitted function aimed at any contract other than the whitelisted one |
-| Signature | EngineBlox EIP-712 verification | The broadcaster altering a signed request |
-| Mandate | `Auction3.placeBid` | Any bid from the account above the owner's cap or after its expiry; cap 0 is the kill switch |
+| **Auction3** | English auctions with a reserve, a minimum raise and anti-sniping extensions. **Mandates**: a per-lot budget (cap + expiry) the contract enforces. Cap 0 is the kill switch. | [`0xcb41…e113`](https://sepolia.etherscan.io/address/0xcb41edc0e9ffb534a167e49a9265406c1a50e113) |
+| **MarketFormats** | Dutch, sealed-bid (commit/reveal), batch auctions and prediction markets. | [`0x6204…5eF1`](https://sepolia.etherscan.io/address/0x6204d083417014EAC2a3840f51831DF8B03F5eF1) |
+| **ItemReceipts** | Physical items sold as an onchain receipt that describes the object and its delivery. | [`0xdd67…4bc2`](https://sepolia.etherscan.io/address/0xdd670d3b15640a304e9ab38f641f94c514344bc2) |
 
-## Guardrail proofs
+Assets are held in escrow by **AssetEscrow** (inherited by Auction3 and MarketFormats) while a lot is open.
 
-[`scripts/guardrail-proofs.mjs`](scripts/guardrail-proofs.mjs) tries every way the agent could overstep, on live Sepolia, and writes [docs/guardrail-proofs.md](docs/guardrail-proofs.md). **9 of 9 behaved as expected:**
+### The agent's Bloxchain account
+
+| Role | Key | What it may do |
+|---|---|---|
+| **Account** | [`0x323A…c77E`](https://sepolia.etherscan.io/address/0x323Abcb6bf2B3F9A03997D66a455409F970Ac77E) | The Bloxchain BasicAccount the agent bids from |
+| Owner | [`0xAE31…A72C`](https://sepolia.etherscan.io/address/0xAE31193a82089b062eD945796191CF4A8CBCA72C) | Configure roles and whitelists, sign budgets |
+| Broadcaster | [`0x8Add…366D`](https://sepolia.etherscan.io/address/0x8Add7292afe1392B0bDBdc49359a55674b2d366D) | Submit signed requests and pay gas; can't change them |
+| Recovery | [`0xBdEd…5a5F`](https://sepolia.etherscan.io/address/0xBdEd8786b356D399B5dae66DC8Cb628540ee5a5F) | Recover ownership behind the 1-day timelock |
+| Bidding agent (`AUCTION3_AGENT`) | [`0xc9C7…07F3`](https://sepolia.etherscan.io/address/0xc9C7Bd8827058b0BD74D8B76e532FCae56Fa07F3) | Sign `placeBid`, for Auction3 only |
+| Format agent (`AUCTION3_FORMAT_AGENT`) | [`0x5E09…C3C6`](https://sepolia.etherscan.io/address/0x5E09B6fAc782e882f63dDE443A162354c283C3C6) | Sign `takeDutch`, `commit`, `reveal`, `order`, `pick`, for MarketFormats only |
+
+---
+
+## 💸 x402: how the agent pays
+
+Every agent bid is an **x402 v2** paid resource at [`/api/x402/bid`](app/api/x402/bid/route.js).
+
+```
+Agent ──GET /api/x402/bid?lot=3&amount=15&bidder=0x323A…──────────▶ Server
+Agent ◀──402 Payment Required · PAYMENT-REQUIRED header───────────── Server
+          "pay by calling placeBid(3, 15) on Auction3, amount 0, network eip155:11155111"
+Agent ──sends the bid onchain (0 Sepolia ETH, gas only)─────────────▶ Sepolia
+Agent ──GET again · PAYMENT-SIGNATURE: { transaction, payer }─────────▶ Server
+Server checks onchain: tx succeeded · value 0 · BidAccepted(lot, bidder, amount)
+Agent ◀──200 OK · PAYMENT-RESPONSE: settlement receipt─────────────── Server
+```
+
+- **The agent only ever pays 0 Sepolia ETH.** It refuses any requirement with a non-zero amount, or a call other than the bid it chose.
+- **Fake proofs are rejected.** A real transaction offered as proof for a different bid gets `402 bid_not_in_transaction`.
+- Code: [lib/x402.mjs](lib/x402.mjs) (headers, requirements, onchain verification, and the agent's client).
+- Live: [x402 bid of 15 pts on lot #3](https://sepolia.etherscan.io/tx/0xdbec3ed4d62dc0ea62931439750b3474e7a39e00fbf5d83484c35884dbf950b2), placed by the production heartbeat.
+
+---
+
+## 🪪 ERC-8004: the agent's identity
+
+The bidding agent is **agent #12026** on the official ERC-8004 **IdentityRegistry** on Sepolia ([`0x8004A818…BD9e`](https://sepolia.etherscan.io/nft/0x8004A818BFB912233c491871b3d84c89A494BD9e/12026), [registration tx](https://sepolia.etherscan.io/tx/0xd092f047724f52bd564a80712c8380d5e39cdb5327d10d85bc51dedc32a0438f)).
+
+- **Owner**: the Bloxchain account owner, `0xAE31…A72C`.
+- **agentURI**: [`/api/agent/card`](https://auction3.vercel.app/api/agent/card), also at [`/.well-known/agent-registration.json`](https://auction3.vercel.app/.well-known/agent-registration.json). It's a `registration-v1` card listing the agent's services, `x402Support: true`, and its registration.
+- **Onchain metadata**: `bloxchainAccount` (the account it bids from), `agentSigner` (its key) and `x402Endpoint`.
+- Code: [lib/erc8004.mjs](lib/erc8004.mjs), [scripts/register-8004.mjs](scripts/register-8004.mjs).
+
+---
+
+## 🧠 The two agents
+
+| Agent | Brain | Acts through |
+|---|---|---|
+| **Bidding agent** | Rule policy: `steady`, `patient` or `competitive`. Runs on the server ([lib/agent-runner.mjs](lib/agent-runner.mjs)) and from the CLI ([scripts/buyer-agent.mjs](scripts/buyer-agent.mjs)). | Bloxchain role `AUCTION3_AGENT` → Auction3 `placeBid`, paid by x402 |
+| **Formats agent** | **LangGraph** `observe → propose → guard → act`. **Claude** proposes one move; code checks the cap, phase and expiry before anything is signed. | Bloxchain role `AUCTION3_FORMAT_AGENT` → MarketFormats |
+
+---
+
+## 🛡️ Guardrail proofs: 9 of 9
+
+[`scripts/guardrail-proofs.mjs`](scripts/guardrail-proofs.mjs) tries every way the agent could overstep, on live Sepolia (first run on our earlier account [`0xC5b6…A663`](https://sepolia.etherscan.io/address/0xC5b6d5d798B84deDf6D8eeDCCf743A5DB1fdA663)), and writes [docs/guardrail-proofs.md](docs/guardrail-proofs.md). **9 of 9 behaved as expected:**
 
 | Attempt | What the chain did |
 |---|---|
@@ -66,19 +183,9 @@ Each layer can stop a bad request on its own:
 
 The LangGraph agent also won a Dutch lot through its own role: a [governed `takeDutch`](https://sepolia.etherscan.io/tx/0xb7737c2858f629fa12403be3df3b3d3e1fb76c2e9df878787ec8c5d034bdf71b) at 119 pts, which delivered 1,000 vault shares to the account.
 
-## What you see in the app
+---
 
-- **Agent desk → The agent's account.** It is read live from the chain through [`/api/agent/report`](app/api/agent/report/route.js):
-  - a plain-English statement of what each agent key can do;
-  - every role and who holds it;
-  - each guarded function and the one contract it may call;
-  - whether each flow is fully wired (`flowReadiness`);
-  - the timelock and any pending changes;
-  - the account's own audit trail, with refused requests and their reasons.
-- **Sign a mandate in MetaMask.** The owner signs typed data. The account's broadcaster relays it through [`/api/agent/mandate`](app/api/agent/mandate/route.js), which checks the target, the function and the signer before it spends gas. **Stop the agent** sends cap 0.
-- **Auction floor.** Governed bids are tagged *agent*, and each tag links to that bid's row in the audit trail.
-
-## Bloxchain features used
+## 🧩 Bloxchain SDK features used
 
 | Feature | Where |
 |---|---|
@@ -93,7 +200,9 @@ The LangGraph agent also won a Dutch lot through its own role: a [governed `take
 
 What we'd tell the Bloxchain team is in [FEEDBACK.md](FEEDBACK.md).
 
-## Run it yourself on Sepolia
+---
+
+## 🚀 Run it yourself on Sepolia
 
 Use Node.js 22 (it also runs on 25) and `npm ci`.
 
@@ -110,15 +219,18 @@ Use Node.js 22 (it also runs on 25) and `npm ci`.
 4. Place a governed bid: `AGENT_STRATEGY=steady node --env-file=.env.local scripts/buyer-agent.mjs`. Add `--watch` to keep bidding.
 5. Prove the guardrails: `npm run proofs`.
 6. Run the governed LangGraph agent: `FORMATS_MARKET_ID=1 AGENT_CAP=150 node --env-file=.env.local scripts/format-agent.mjs --governed`. Add `--dry-run` to see the decision only. Set `ANTHROPIC_API_KEY` (or run `ant auth login` and set `FORMAT_AGENT_USE_CLAUDE=1`) to let Claude propose.
-7. `npm run dev`, then open http://localhost:3000/market?view=agents.
+7. Register the agent on ERC-8004: `node --env-file=.env.local scripts/register-8004.mjs --site <your site>`. Put the printed `NEXT_PUBLIC_AGENT_8004_ID` in `.env.local`.
+8. `npm run dev`, then open http://localhost:3000/market?view=agents. Start the agent from the desk; its bids go through x402.
 
-**Hosting.** The mandate relay needs `BROADCASTER_PRIVATE_KEY` on the server. That key holds gas money only: it cannot sign requests, and any change it makes breaks the signature. Every other key stays on the machines that run the agents.
+**Hosting.** The live site runs the bidding agent on the server, so `AGENT_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY` and `BLOX_OWNER_PRIVATE_KEY` are set on Vercel (testnet keys only). Without the owner key, the desk asks the owner to sign each budget in MetaMask, and [`/api/agent/mandate`](app/api/agent/mandate/route.js) relays it. A GitHub Action ([.github/workflows/agent-heartbeat.yml](.github/workflows/agent-heartbeat.yml)) calls `/api/agent/tick` every 5 minutes.
 
 ### Without testnet ETH
 
 Run a local chain with Sepolia's chain id on port 18546 (e.g. a Hardhat node with `networks.hardhat.chainId = 11155111`). Then run `node scripts/seed-local.mjs` and put its output in `.env.local`. The marketplace works fully on it. The Bloxchain panel needs the official contracts, so it shows that the account isn't on that chain.
 
-## The marketplace
+---
+
+## 🏛️ The marketplace in detail
 
 - **English auctions** (`contracts/Auction3.sol`) have a reserve, a minimum raise and a late-bid extension so last-second bids can't snipe. The seller studio escrows the asset when it is listed. A seller can open bidding at once or hand the opening to a separate seller-agent wallet ([scripts/seller-agent.mjs](scripts/seller-agent.mjs)). Only the seller can cancel, and only before the first bid. At the close, anyone can settle.
 - **Assets** (`contracts/AssetEscrow.sol`):
@@ -134,27 +246,29 @@ Run a local chain with Sepolia's chain id on port 18546 (e.g. a Hardhat node wit
 | Batch auction | Buy and sell orders collect (max 12 per side). At the close, sorted bids and asks match pairwise, and every pair clears at the highest matched ask. |
 | Prediction market | `Question? \| Yes \| No`, with up to 3 outcomes and one free pick per wallet. The creator resolves it. No stake, no payout. |
 
-### LangGraph agent
-
-[scripts/format-agent.mjs](scripts/format-agent.mjs) runs a LangGraph `StateGraph` ([lib/format-agent.js](lib/format-agent.js)): **observe → propose → guard → act**.
-
-- **propose** asks Claude (`claude-opus-5-5`, low effort, JSON-schema output) for one action. Without credentials, or if the call fails, it uses the rule policy (`patient`, `steady` or `competitive`).
-- **guard** enforces the cap, the market phase, the creator restriction and the expiry in code. A model proposal can't get past it.
-- With `--governed`, **act** goes through the Bloxchain account under the format-agent role, as the third layer of control.
-
-## Tests
+## ✅ Tests
 
 - `npm test` runs the unit tests, including a rogue model proposal that the guard blocks.
 - `npm run test:chain` runs the chain tests against a local EVM on `127.0.0.1:18545` with chain id 1337 (e.g. `npx ganache --port 18545 --chain.chainId 1337 --chain.hardfork shanghai`).
 - `npm run proofs` re-runs the guardrail proofs on Sepolia.
 
-## Limits
+## ⚠️ Limits
 
-- This is testnet software. Bids are points, and settlement sends 0 ETH: there is no currency path in the contracts.
+- **Testnet software.** Bids are points, and settlement sends 0 ETH: there is no currency path in the contracts. x402 payments are therefore always 0 Sepolia ETH, gas only.
 - Auction3 doesn't verify the authenticity or delivery of physical items. The seller ships them.
-- The format agent's points cap is enforced in code. Bloxchain limits which functions it may call and on which contract. The English-auction cap is enforced by Auction3 itself.
-- ERC-8004 identity and paid x402 flows are not part of this build.
+- The format agent's points cap is enforced in code; Bloxchain limits which functions it may call and on which contract. The English-auction cap is enforced by Auction3 itself.
+- The ERC-8004 `agentWallet` stays the owner's address: the Bloxchain account can't produce the ERC-1271 signature that changing it requires, so the account is recorded in metadata instead.
 
-## Cabinet artwork
+## 🎨 Cabinet artwork
 
 The 10 illustrations in `public/cabinet/` follow the collection's token IDs. They are generated catalogue artwork, not photographs of items for sale. Prompt template (built-in ImageGen): "Product-mockup, square museum catalogue image of [subject]. Playful premium auction editorial, one centered object with padding, studio photography, directional soft shadow, solid pale [lavender, mint, or peach] backdrop, no captions, no watermark."
+
+---
+
+<div align="center">
+
+<h3><b>Auction3: agents that act for you, within rules the chain enforces.</b></h3>
+
+<a href="https://auction3.vercel.app"><b>auction3.vercel.app</b></a>
+
+</div>
