@@ -8,3 +8,4 @@ node_modules/
 .agent-salts.json
 .agent-state.json
 .catalogue-state.json
+.agent-state-*.json
