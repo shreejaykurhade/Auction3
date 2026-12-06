@@ -4,16 +4,35 @@ import { Anchor, Box, Burger, Container, Divider, Drawer, Group, SimpleGrid, Sta
 import { useDisclosure } from '@mantine/hooks';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useId } from 'react';
 import { LiveDot } from './kit';
 import { SessionButton } from './session';
+
+/** The Auction3 mark: a gavel striking its block, cut out of a gold tile. Same drawing as app/icon.svg. */
+export function LogoMark({ size = 30 }) {
+  const id = useId().replace(/:/g, '');
+  return <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden style={{ flex: 'none', filter: 'drop-shadow(0 6px 14px rgba(215,170,85,.35))' }}>
+    <defs>
+      <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6dca0" /><stop offset=".55" stopColor="#d7aa55" /><stop offset="1" stopColor="#a87a2e" /></linearGradient>
+      <linearGradient id={`${id}h`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".35" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /></linearGradient>
+    </defs>
+    <rect x="1" y="1" width="30" height="30" rx="9" fill={`url(#${id}g)`} />
+    <rect x="1" y="1" width="30" height="30" rx="9" fill={`url(#${id}h)`} />
+    <g transform="rotate(-45 14 13)">
+      <rect x="12.6" y="13.6" width="2.8" height="12.3" rx="1.4" fill="#16120a" />
+      <rect x="7" y="8.6" width="14" height="6.8" rx="1.8" fill="#16120a" />
+      <rect x="9.4" y="8.6" width="1.2" height="6.8" fill={`url(#${id}g)`} opacity=".9" />
+      <rect x="17.4" y="8.6" width="1.2" height="6.8" fill={`url(#${id}g)`} opacity=".9" />
+    </g>
+    <rect x="17.5" y="23" width="9" height="3.2" rx="1.6" fill="#16120a" opacity=".78" />
+  </svg>;
+}
 
 export function Logo() {
   return <Anchor component={Link} href="/" underline="never" c="dark.0" aria-label="Auction3 home">
     <Group gap={10} wrap="nowrap">
-      <Box w={28} h={28} style={{ borderRadius: 8, display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #f2d394, #b58637)', boxShadow: '0 6px 18px -6px rgba(215,170,85,.6)' }}>
-        <Text fz={15} fw={800} c="#1a1408" lh={1}>3</Text>
-      </Box>
-      <Text fz={19} fw={600} lh={1} style={{ letterSpacing: '-0.03em' }}>Auction<span style={{ color: 'var(--gold)' }}>3</span></Text>
+      <LogoMark />
+      <Text fz={19} fw={650} lh={1} style={{ letterSpacing: '-0.035em' }}>Auction<span className="gradient-text">3</span></Text>
     </Group>
   </Anchor>;
 }

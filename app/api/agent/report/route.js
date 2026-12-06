@@ -2,6 +2,8 @@ import { governedAccount } from '../../../../lib/governance';
 import { readGovernanceReport } from '../../../../lib/governance-report.mjs';
 
 export const runtime = 'nodejs';
+// Dozens of RPC reads against a public Sepolia node; give it room beyond the default function timeout.
+export const maxDuration = 60;
 
 // The governance report for the agent's Bloxchain account: roles, permissions, whitelists, flow readiness,
 // the account's transaction history and its mandates. Public data, read live from Sepolia.

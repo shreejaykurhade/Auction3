@@ -9,6 +9,8 @@ import { attachSignature, describeOutcome, prepareGoverned, submitGoverned, type
 import { fromJson, toJson } from '../../../../lib/json';
 
 export const runtime = 'nodejs';
+// Submitting waits for the Sepolia receipt (one or two blocks), which can outlast the default function timeout.
+export const maxDuration = 60;
 
 // The owner signs a mandate in their browser wallet; this relay is the account's broadcaster. It only ever submits
 // an owner-signed setMandate for this account on this Auction3, and it checks the signature before spending gas.

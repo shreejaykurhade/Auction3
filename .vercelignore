@@ -1,0 +1,5 @@
+# Never upload local secrets or agent state with `vercel deploy`.
+.env*
+!.env.example
+.agent-state.json
+.agent-salts.json

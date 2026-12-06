@@ -4,6 +4,8 @@
 
 Built for ETHGlobal Agentic Markets, on Bloxchain by ParticleCS (`@bloxchain/sdk` 2.0.2, `@bloxchain/contracts` 2.0.0, official `BasicFactory` → `BasicAccount` mint).
 
+**Live demo: [auction3-beryl.vercel.app](https://auction3-beryl.vercel.app)**. The agent's account, roles and audit trail are on the [Agent desk](https://auction3-beryl.vercel.app/market?view=agents), and the raw [governance report](https://auction3-beryl.vercel.app/api/agent/report) is public JSON.
+
 ## Live on Sepolia
 
 | What | Address |
